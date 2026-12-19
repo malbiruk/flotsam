@@ -3,7 +3,7 @@ import QtQuick.Shapes
 import IslandBackend
 import "../island"
 
-Item {
+FocusScope {
     id: notificationCenter
 
     signal clearAllRequested()

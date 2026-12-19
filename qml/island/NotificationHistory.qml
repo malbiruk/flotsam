@@ -133,6 +133,7 @@ Item {
             boundsBehavior: Flickable.StopAtBounds
             model: root.notificationModel
             currentIndex: -1
+            focus: true
             spacing: root.cardGap
 
             Keys.onPressed: function(event) {
@@ -146,6 +147,14 @@ Item {
                     if (count > 0) {
                         currentIndex = currentIndex <= 0 ? count - 1 : currentIndex - 1;
                         positionViewAtIndex(currentIndex, ListView.Contain);
+                    }
+                    event.accepted = true;
+                } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+                    if (currentIndex >= 0 && currentIndex < count) {
+                        const item = model.get(currentIndex);
+                        if (item && item.id !== undefined && NotificationText.defaultAction(item.actions) !== null) {
+                            root.notificationActivated(item.id);
+                        }
                     }
                     event.accepted = true;
                 } else if (event.key === Qt.Key_Delete) {
@@ -207,6 +216,10 @@ Item {
                 height: root.cardHeight
                 scale: cardMouse.pressed ? 0.98 : 1.0
 
+                HoverHandler {
+                    id: cardHover
+                }
+
                 Behavior on scale {
                     NumberAnimation {
                         duration: 70
@@ -252,11 +265,14 @@ Item {
                     return "";
                 }
                 readonly property bool isCritical: model.urgency === 2
+                readonly property var openAction: NotificationText.defaultAction(model.actions)
+                readonly property bool canOpen: openAction !== null
+                readonly property real openReserve: openButton.visible ? openButton.width + 8 : 0
 
                 MatteSurface {
                     anchors.fill: parent
                     radius: root.cardRadius
-                    hovered: cardMouse.containsMouse || listView.currentIndex === index
+                    hovered: cardHover.hovered || listView.currentIndex === index
                     pressed: cardMouse.pressed
                 }
 
@@ -371,7 +387,7 @@ Item {
                         Text {
                             anchors.top: parent.top
                             anchors.topMargin: delegateItem.bodyText !== "" ? 1 : 8
-                            width: parent.width
+                            width: parent.width - (delegateItem.bodyText === "" ? delegateItem.openReserve : 0)
                             height: 18
                             text: (model.count && model.count > 1) ? (delegateItem.titleText + "  (" + model.count + ")") : delegateItem.titleText
                             textFormat: Text.PlainText
@@ -387,7 +403,7 @@ Item {
                             visible: delegateItem.bodyText !== ""
                             anchors.bottom: parent.bottom
                             anchors.bottomMargin: 2
-                            width: parent.width
+                            width: parent.width - delegateItem.openReserve
                             height: 16
                             text: NotificationText.oneLine(delegateItem.bodyText)
                             textFormat: Text.PlainText
@@ -402,11 +418,53 @@ Item {
 
                 MouseArea {
                     id: cardMouse
+                    objectName: "cardMouse"
 
                     anchors.fill: parent
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: root.notificationActivated(model.id)
+                    onClicked: root.notificationDismissRequested(model.id)
+                }
+
+                Rectangle {
+                    id: openButton
+                    objectName: "openButton"
+
+                    visible: delegateItem.canOpen && index >= 0
+                        && (cardHover.hovered || listView.currentIndex === index)
+                    anchors.right: parent.right
+                    anchors.rightMargin: 12
+                    anchors.bottom: parent.bottom
+                    anchors.bottomMargin: 3
+                    height: 22
+                    width: openLabel.implicitWidth + 18
+                    radius: height / 2
+                    color: openMouse.pressed
+                        ? StyleTokens.accentPressed
+                        : StyleTokens.withAlpha(StyleTokens.accent, openMouse.containsMouse ? 0.32 : 0.18)
+                    border.color: openMouse.containsMouse ? StyleTokens.accent : StyleTokens.withAlpha(StyleTokens.accent, 0.55)
+                    border.width: 1
+
+                    Text {
+                        id: openLabel
+                        anchors.centerIn: parent
+                        text: delegateItem.canOpen ? NotificationText.openActionLabel(delegateItem.openAction) : ""
+                        textFormat: Text.PlainText
+                        color: StyleTokens.textPrimaryBright
+                        font.pixelSize: 11
+                        font.family: root.textFontFamily
+                        font.weight: Font.DemiBold
+                    }
+
+                    MouseArea {
+                        id: openMouse
+                        objectName: "openMouse"
+
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.notificationActivated(model.id)
+                    }
                 }
             }
         }

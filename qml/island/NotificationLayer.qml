@@ -184,27 +184,16 @@ Item {
 
     // The "default" action is always offered as an explicit Open pill (a body click only closes
     // the popup).
-    function openActionLabel(action) {
-        const text = cleanActionText(action.text || "");
-        if (text === "" || text.toLowerCase() === "default" || text.length > 12)
-            return "Open";
-        return text;
-    }
     readonly property var openAction: {
         for (let i = 0; i < filteredActions.length; i++) {
             if (filteredActions[i].id === "default")
-                return { id: "default", text: openActionLabel(filteredActions[i]), rawText: filteredActions[i].text || "" };
+                return { id: "default", text: NotificationText.openActionLabel(filteredActions[i]), rawText: filteredActions[i].text || "" };
         }
         return null;
     }
 
-    function cleanActionText(rawText) {
-        if (!rawText) return "";
-        return rawText.replace(/^[0-9]+[\.\)\s\-]+/, "").trim();
-    }
-
     function shortenActionText(rawText, isPositiveHint) {
-        const clean = cleanActionText(rawText);
+        const clean = NotificationText.cleanActionText(rawText);
         const lower = clean.toLowerCase();
 
         // 1. Permission / Allow
@@ -272,7 +261,7 @@ Item {
 
         for (let i = 0; i < effectiveActions.length; i++) {
             const act = effectiveActions[i];
-            const t = cleanActionText(act.text || act.id || "").toLowerCase();
+            const t = NotificationText.cleanActionText(act.text || act.id || "").toLowerCase();
             if (!posAction && (t.startsWith("yes") || t.startsWith("allow") || t.startsWith("approve") || t.startsWith("run") || t.startsWith("proceed") || t.includes("allow"))) {
                 posAction = act;
             }
@@ -1125,7 +1114,7 @@ Item {
 
                         readonly property bool isOpenAction: modelData.id === "default"
                         readonly property string btnText: isOpenAction
-                            ? root.openActionLabel(modelData)
+                            ? NotificationText.openActionLabel(modelData)
                             : root.shortenActionText(modelData.text || modelData.id)
                         readonly property bool isFocusAction: !isOpenAction && (btnText === "Focus" || modelData.id === "focus")
                         readonly property bool isAccented: isOpenAction || isFocusAction

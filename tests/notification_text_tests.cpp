@@ -84,6 +84,43 @@ private slots:
         QCOMPARE(call(QStringLiteral("fromMarkup"), {QStringLiteral("a\nb"), false}), QStringLiteral("a b"));
     }
 
+    void defaultActionIsTheOneWithIdDefault()
+    {
+        const QJSValue actions = m_engine.evaluate(QStringLiteral("[{id: 'mute', text: 'Mute'}, {id: 'default', text: 'Open'}]"));
+        const QJSValue found = m_engine.globalObject().property(QStringLiteral("defaultAction")).call({actions});
+        QCOMPARE(found.property(QStringLiteral("text")).toString(), QStringLiteral("Open"));
+    }
+
+    void defaultActionIsNullWithoutADefaultOrActions()
+    {
+        const QJSValue function = m_engine.globalObject().property(QStringLiteral("defaultAction"));
+        QVERIFY(function.call({m_engine.evaluate(QStringLiteral("[{id: 'mute', text: 'Mute'}]"))}).isNull());
+        QVERIFY(function.call({m_engine.evaluate(QStringLiteral("[]"))}).isNull());
+        QVERIFY(function.call({QJSValue(QJSValue::UndefinedValue)}).isNull());
+    }
+
+    void openActionLabelIsTheShortCleanText_data()
+    {
+        QTest::addColumn<QString>("text");
+        QTest::addColumn<QString>("label");
+        QTest::newRow("empty") << QString() << QStringLiteral("Open");
+        QTest::newRow("default") << QStringLiteral("default") << QStringLiteral("Open");
+        QTest::newRow("numbered") << QStringLiteral("1. Reply") << QStringLiteral("Reply");
+        QTest::newRow("short") << QStringLiteral("Reply") << QStringLiteral("Reply");
+        QTest::newRow("thirteen characters") << QStringLiteral("Open the chat") << QStringLiteral("Open");
+        QTest::newRow("twelve characters") << QStringLiteral("Open the cha") << QStringLiteral("Open the cha");
+    }
+
+    void openActionLabelIsTheShortCleanText()
+    {
+        QFETCH(QString, text);
+        QFETCH(QString, label);
+        QJSValue action = m_engine.newObject();
+        action.setProperty(QStringLiteral("id"), QStringLiteral("default"));
+        action.setProperty(QStringLiteral("text"), text);
+        QCOMPARE(call(QStringLiteral("openActionLabel"), {action}), label);
+    }
+
     // Hostile bodies must stay linear: each case finishes well under a second.
     void pathologicalInputStaysFast_data()
     {

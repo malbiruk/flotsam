@@ -1,3 +1,4 @@
 module Quickshell
 QsMenuOpener 1.0 QsMenuOpener.qml
 QsMenuEntry 1.0 QsMenuEntry.qml
+singleton Quickshell 1.0 Quickshell.qml

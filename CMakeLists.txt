@@ -366,6 +366,17 @@ if(BUILD_TESTING)
     set_tests_properties(settings_pages PROPERTIES ENVIRONMENT
         "QT_QPA_PLATFORM=offscreen:configfile=${CMAKE_CURRENT_SOURCE_DIR}/tests/three_monitors.json;QT_QUICK_BACKEND=software")
 
+    # The notification list in the notification center, with Quickshell's modules from tests/qml-stubs.
+    add_executable(notification_list_tests tests/notification_list_tests.cpp)
+    target_link_libraries(notification_list_tests PRIVATE Qt6::Gui Qt6::Qml Qt6::Quick Qt6::Test)
+    target_compile_definitions(notification_list_tests PRIVATE
+        SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
+        BUILD_DIR="${CMAKE_CURRENT_BINARY_DIR}"
+    )
+    add_dependencies(notification_list_tests IslandBackendplugin)
+    add_test(NAME notification_list COMMAND notification_list_tests)
+    set_tests_properties(notification_list PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
+
     add_executable(cover_watch_tests tests/cover_watch_tests.cpp ${COVER_SOURCES})
     target_include_directories(cover_watch_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/backend)
     target_link_libraries(cover_watch_tests PRIVATE Qt6::Network Qt6::Qml Qt6::Test)
