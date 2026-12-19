@@ -295,11 +295,12 @@ private slots:
     void theButtonDoesNotFlickerWhenThePointerArrivesOnIt()
     {
         hoverNothing();
+        QTRY_VERIFY(!buttonShows(0));
+        QSignalSpy changes(openButton(0), SIGNAL(visibleChanged()));
         hoverButton(0);
         QTRY_VERIFY(buttonShows(0));
-        QSignalSpy changes(openButton(0), SIGNAL(visibleChanged()));
         QTest::qWait(100);
-        QCOMPARE(changes.count(), 0);
+        QCOMPARE(changes.count(), 1);
         QVERIFY(buttonShows(0));
     }
 

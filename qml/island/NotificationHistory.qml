@@ -272,7 +272,7 @@ Item {
                 MatteSurface {
                     anchors.fill: parent
                     radius: root.cardRadius
-                    hovered: cardHover.hovered || listView.currentIndex === index
+                    hovered: cardHover.hovered || (index >= 0 && listView.currentIndex === index)
                     pressed: cardMouse.pressed
                 }
 
@@ -430,8 +430,8 @@ Item {
                     id: openButton
                     objectName: "openButton"
 
-                    visible: delegateItem.canOpen && index >= 0
-                        && (cardHover.hovered || listView.currentIndex === index)
+                    visible: delegateItem.canOpen
+                        && (cardHover.hovered || (index >= 0 && listView.currentIndex === index))
                     anchors.right: parent.right
                     anchors.rightMargin: 12
                     anchors.bottom: parent.bottom
