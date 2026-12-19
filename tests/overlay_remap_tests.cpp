@@ -418,6 +418,35 @@ private slots:
         QCOMPARE(changes.count(), 2);
     }
 
+    void notExposedWithoutAWindow()
+    {
+        OverlayRemap remap;
+        QVERIFY(!remap.exposed());
+        QQuickItem item;
+        remap.setItem(&item);
+        QVERIFY(!remap.exposed());
+    }
+
+    void exposedFollowsTheWindowsExposure()
+    {
+        Scene scene;
+        QSignalSpy changes(&scene.remap, &OverlayRemap::exposedChanged);
+        QVERIFY(!scene.remap.exposed());
+        QVERIFY(scene.drawFirst());
+        QVERIFY(scene.remap.exposed());
+        QVERIFY(scene.coverFirst());
+        QTRY_VERIFY(!scene.remap.exposed());
+        QCOMPARE(changes.count(), 2);
+        // Into a window not shown yet, which is then drawn, then out of any window.
+        scene.item.setParentItem(scene.second.contentItem());
+        QVERIFY(!scene.remap.exposed());
+        QVERIFY(scene.moveToSecondAndDraw());
+        QVERIFY(scene.remap.exposed());
+        scene.item.setParentItem(nullptr);
+        QVERIFY(!scene.remap.exposed());
+        QCOMPARE(changes.count(), 4);
+    }
+
     void doesNotRemapAgainInTheWindowTheItemMovedTo()
     {
         Scene scene;

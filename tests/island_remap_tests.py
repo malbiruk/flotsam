@@ -3,7 +3,8 @@
 
 Starts its own headless sway (no session needed), a private D-Bus, a fullscreen foot window and the island under
 Quickshell with WAYLAND_DEBUG. A display counts as shown when a grim shot of the top of the screen differs from the
-shot without it; a re-map is a get_layer_surface request in Quickshell's wire log.
+shot without it; a re-map is a get_layer_surface request in Quickshell's wire log. A re-mapped display comes up at
+its final width.
 Needs sway, swaymsg, grim, foot, wtype, dbus-daemon and quickshell in PATH. Not run by ctest. Run after building:
     python3 tests/island_remap_tests.py build
 The environment reaches Quickshell, e.g. QT_WAYLAND_FORCE_NONBLOCKING_SWAP_SUPPORT=0 for QtWayland's blocking
@@ -49,6 +50,34 @@ def shown(shot, reference):
         if a != b and max(map(abs, map(operator.sub, a, b))) > 40:
             return True
     return False
+
+
+def difference_rows(shot, reference):
+    """For each row of the shot that differs from the reference: each pixel's largest channel difference."""
+    row = REGION[2] * 3
+    rows = []
+    for start in range(0, len(shot), row):
+        a, b = shot[start:start + row], reference[start:start + row]
+        if a != b:
+            rows.append([max(abs(a[i] - b[i]), abs(a[i + 1] - b[i + 1]), abs(a[i + 2] - b[i + 2]))
+                         for i in range(0, row, 3)])
+    return rows
+
+
+def capsule(rows):
+    """The capsule's body difference (the most common difference over 20) and its width: the widest span of pixels
+    that differ by at least half of that, so content lighter than the body inside it does not count."""
+    counts = [0] * 256
+    for differences in rows:
+        for difference in differences:
+            counts[difference] += 1
+    body = max(range(21, 256), key=counts.__getitem__)
+    width = 0
+    for differences in rows:
+        inside = [x for x, difference in enumerate(differences) if difference >= body / 2]
+        if inside:
+            width = max(width, inside[-1] - inside[0] + 1)
+    return body, width
 
 
 def keyboard_hold(log):
@@ -279,6 +308,16 @@ class Session:
         self.check(visualizer and commits >= 5,
                    f"the island does not animate: visualizer {visualizer}, {commits} commits in 0.5 s")
 
+    def wait_still(self, quiet=1.0, timeout=10):
+        """Until Quickshell has committed nothing for `quiet` s: the clock's QML Timer can fire well after the minute."""
+        end_at = time.time() + timeout
+        while time.time() < end_at:
+            mark = self.log_size()
+            time.sleep(quiet)
+            if ".commit()" not in self.log_since(mark):
+                return
+        self.problems.append(f"the island did not stop drawing in {timeout} s")
+
     def check_hidden(self):
         self.check(self.shot() == BACKGROUND, "something is drawn over the fullscreen window at rest")
 
@@ -314,16 +353,20 @@ class Session:
                 self.check(not QML_ERROR.search(line), f"{log.name}: {line.strip()}")
 
     def display(self, what, reference, remaps):
-        """Asks for a display: it shows within 1 s of the request, stays once shown, and takes `remaps` re-maps
-        (a number, or a set of the numbers allowed). Returns the log position before the request."""
+        """Asks for a display: it shows within 1 s of the request, stays once shown, takes `remaps` re-maps
+        (a number, or a set of the numbers allowed), and, re-mapped, comes up at its final width. Returns the log
+        position before the request."""
         request, check_for = DISPLAYS[what]
         mark = self.log_size()
         self.ipc(*request)
         asked = self.asked_at(mark)
-        seen, gaps = None, 0
+        seen, gaps, shots = None, 0, []
         while (at := time.time() - asked) < check_for:
-            if shown(self.shot(), reference):
+            shot = self.shot()
+            if shown(shot, reference):
                 seen = at if seen is None else seen
+                if at <= seen + 0.6:
+                    shots.append((at, shot))
             elif seen is not None:
                 gaps += 1
         if seen is None:
@@ -341,7 +384,31 @@ class Session:
         allowed = {remaps} if isinstance(remaps, int) else remaps
         self.check(count in allowed, f"{what} took {count} re-maps, expected {remaps}")
         self.notes[-1] += f" {count} re-map"
+        if count and shots:
+            self.check_final_width(what, shots, reference, min(seen + 0.5, check_for))
+        elif count:
+            self.problems.append(f"{what} re-mapped, but no shot of it for the width check")
+        elif allowed != {0}:
+            self.notes[-1] += ", width not checked"
         return mark
+
+    def check_final_width(self, what, shots, reference, final_at):
+        """A re-mapped display comes up at its final width: in the first shot where it is at least half opaque, its
+        width is within 4 % of its width at `final_at` (0.5 s after it showed, when its reveal is over, or the end of
+        its check window if that comes first: the volume display leaves at 1.25 s)."""
+        final_at, final = min(shots, key=lambda taken: abs(taken[0] - final_at))
+        full, final_width = capsule(difference_rows(final, reference))
+        for at, shot in shots:
+            body, width = capsule(difference_rows(shot, reference))
+            if body >= full / 2:
+                break
+        else:
+            self.problems.append(f"{what} never at least half opaque")
+            return
+        self.check(abs(width - final_width) <= 0.04 * final_width,
+                   f"{what} first at least half opaque at +{at * 1000:.0f} ms {width} px wide, "
+                   f"{final_width} px at +{final_at * 1000:.0f} ms")
+        self.notes[-1] += f", {width} of {final_width} px wide at +{at * 1000:.0f} ms"
 
 
 def case_desktop(s):
@@ -350,6 +417,7 @@ def case_desktop(s):
     s.fullscreen(False)
     s.animate(False)
     clear_of_minute(10)
+    s.wait_still()
     reference = s.shot()  # the resting island
     s.display("volume", reference, remaps=0)
     s.display("notification", reference, remaps=0)
@@ -362,6 +430,7 @@ def case_still(s):
     s.animate(False)
     s.fullscreen(False)
     clear_of_minute(8)
+    s.wait_still()
     s.fullscreen(True)
     s.check_hidden()
     s.display("volume", BACKGROUND, remaps=0)

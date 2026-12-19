@@ -42,6 +42,13 @@ CASES = [
     ("layers-reveal", {"islandAutoHideEnabled": True}, {}),
     # The re-map element's inputs, and the layer and keyboard while remapping, with a stand-in for it.
     ("remap", {"islandAutoHideEnabled": False}, {}),
+    # A display that starts out of sight takes its size at once: not exposed, slid away; in sight it morphs.
+    ("from-hidden-remap", {"islandAutoHideEnabled": False}, {}),
+    ("from-hidden-race", {"islandAutoHideEnabled": False}, {}),
+    ("from-hidden-remapping", {"islandAutoHideEnabled": False}, {}),
+    ("from-hidden-music", {"islandAutoHideEnabled": False}, {}),
+    ("from-hidden-slid", {"islandAutoHideEnabled": True}, {}),
+    ("from-visible", {"islandAutoHideEnabled": False}, {}),
 ]
 
 

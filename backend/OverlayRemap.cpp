@@ -85,10 +85,13 @@ template <typename Change>
 void OverlayRemap::feed(Change change)
 {
     const bool remapping = m_decision.remapping();
+    const bool exposed = m_decision.exposed();
     m_decision.setVisible(m_window && m_window->property("visible").toBool());
     const bool queue = change();
     if (remapping != m_decision.remapping())
         emit remappingChanged();
+    if (exposed != m_decision.exposed())
+        emit exposedChanged();
     if (queue)
         QMetaObject::invokeMethod(this, &OverlayRemap::run, Qt::QueuedConnection);
 }

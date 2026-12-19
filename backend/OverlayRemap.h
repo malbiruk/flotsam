@@ -35,6 +35,7 @@ public:
     bool run();
 
     bool overlay() const { return m_overlay; }
+    bool exposed() const { return m_exposed; }
     bool remapping() const { return m_remapping; }
     std::shared_ptr<Frames> frames() const { return m_frames; }
 
@@ -68,6 +69,8 @@ class OverlayRemap : public QObject {
     Q_PROPERTY(QObject *window READ window WRITE setWindow NOTIFY windowChanged FINAL)
     Q_PROPERTY(QQuickItem *item READ item WRITE setItem NOTIFY itemChanged FINAL)
     Q_PROPERTY(bool overlay READ overlay WRITE setOverlay NOTIFY overlayChanged FINAL)
+    // The QQuickWindow's exposure as last seen; false without a window.
+    Q_PROPERTY(bool exposed READ exposed NOTIFY exposedChanged FINAL)
     Q_PROPERTY(bool remapping READ remapping NOTIFY remappingChanged FINAL)
 
 public:
@@ -79,12 +82,14 @@ public:
     void setItem(QQuickItem *item);
     bool overlay() const { return m_decision.overlay(); }
     void setOverlay(bool overlay);
+    bool exposed() const { return m_decision.exposed(); }
     bool remapping() const { return m_decision.remapping(); }
 
 signals:
     void windowChanged();
     void itemChanged();
     void overlayChanged();
+    void exposedChanged();
     void remappingChanged();
 
 protected:

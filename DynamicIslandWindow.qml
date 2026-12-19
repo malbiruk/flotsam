@@ -1642,10 +1642,56 @@ PanelWindow {
             transientSlideOut = false;
         }
 
+        // A state change that starts out of sight takes its size and content at once; the reveal
+        // is its only animation. Set by enterState, held until the island is seen.
+        property bool appearingFromHidden: false
+        readonly property bool islandSeen: root.autoHideProgress >= 1 && overlayRemap.exposed
+            && !overlayRemap.remapping && mainCapsule.appear >= 1
+        onIslandSeenChanged: {
+            if (islandSeen)
+                appearingFromHidden = false;
+        }
+
+        // A write through a disabled Behavior stops its animation, also one still running towards
+        // the same value (a leave morph to the same height).
+        function cutMorph() {
+            mainCapsule.displayedWidth = Qt.binding(() => mainCapsule.baseTargetWidth);
+            mainCapsule.height = Qt.binding(() => mainCapsule.targetHeight);
+            mainCapsule.centerShift = Qt.binding(() => mainCapsule.targetCenterShift);
+            mainCapsule.outlineColor = Qt.binding(() => mainCapsule.targetOutlineColor);
+            restingLayer.cutFade();
+        }
+
+        // A re-map runs only when no frame rendered since the switch to Overlay, and away from rest
+        // that switch is the enterState that started this display: it was never drawn.
+        Connections {
+            target: overlayRemap
+            function onRemappingChanged() {
+                if (!overlayRemap.remapping || islandContainer.islandState === "normal"
+                        || islandContainer.appearingFromHidden)
+                    return;
+                islandContainer.appearingFromHidden = true;
+                islandContainer.cutMorph();
+                if (root.autoHideProgress >= 1)
+                    mainCapsule.appear = 0;
+            }
+        }
+
         // Shows a panel, popup or OSD; an island sliding away stays up for it instead. The state
         // changes first, so the content sliding away never counts as open again.
         function enterState(nextState) {
+            // Out of sight: slid away, re-mapping (nothing drawn since it began), or the window not
+            // drawn. Not exposed on Overlay is a late frame callback of a drawn window, unless this
+            // already holds (popup, display, popup before the first frame).
+            const onOverlay = root.WlrLayershell.layer === WlrLayer.Overlay;
+            appearingFromHidden = root.autoHideProgress <= 0.001 || overlayRemap.remapping
+                || !overlayRemap.exposed && (!onOverlay || appearingFromHidden);
+            // Nothing to slide: it fades in once the window is exposed.
+            if (root.autoHideProgress >= 1 && (overlayRemap.remapping || !overlayRemap.exposed && !onOverlay))
+                mainCapsule.appear = 0;
             islandState = nextState;
+            if (appearingFromHidden)
+                cutMorph();
             noteDrawnBeyondRest();
             stopTransientSlideOut();
         }
@@ -1992,6 +2038,11 @@ PanelWindow {
         }
 
         function restoreRestingCapsule() {
+            // The way back to rest morphs and fades. A fade that cannot run yet does not hold the
+            // resting island transparent; one already running finishes.
+            appearingFromHidden = false;
+            if (!overlayRemap.exposed)
+                mainCapsule.appear = 1;
             islandState = "normal";
             noteDrawnBeyondRest();
             clearTransientCapsule();
@@ -2160,14 +2211,17 @@ PanelWindow {
             readonly property bool notificationHistorySurface: islandContainer.islandState === "notification_center"
             readonly property bool isCriticalNotification: islandContainer.islandState === "notification" && islandContainer.notificationUrgency === 2
             property real outlineWidth: 2
-            property color outlineColor: isCriticalNotification ? StyleTokens.danger : StyleTokens.surfaceBorder
+            readonly property color targetOutlineColor: isCriticalNotification ? StyleTokens.danger : StyleTokens.surfaceBorder
+            property color outlineColor: targetOutlineColor
             property real displayedWidth: baseTargetWidth
             // At rest the clock sits on the island anchor and the capsule extends left for music
             // and right for battery: shift the capsule centre by half the difference.
-            property real centerShift: islandContainer.islandState === "normal"
+            readonly property real targetCenterShift: islandContainer.islandState === "normal"
                 ? (restingLayer.leftSectionWidth - restingLayer.rightSectionWidth) / 2
                 : 0
+            property real centerShift: targetCenterShift
             Behavior on centerShift {
+                enabled: !islandContainer.appearingFromHidden
                 NumberAnimation {
                     duration: mainCapsule.morphDuration
                     easing.type: Easing.OutQuint
@@ -2249,17 +2303,29 @@ PanelWindow {
             topRightRadius: targetRadius
             bottomLeftRadius: targetRadius
             bottomRightRadius: targetRadius
-            opacity: root.autoHideProgress
-            scale: 0.96 + root.autoHideProgress * 0.04
+            opacity: root.autoHideProgress * appear
+            scale: 0.96 + root.autoHideProgress * appear * 0.04
             transformOrigin: Item.Top
 
+            // Fades in a display from hidden that has nothing to slide, on the slide's way-in curve;
+            // runs while the window is exposed.
+            property real appear: 1
+            NumberAnimation on appear {
+                running: overlayRemap.exposed && mainCapsule.appear < 1
+                to: 1
+                duration: 180
+                easing.type: Easing.OutCubic
+            }
+
             Behavior on displayedWidth  {
+                enabled: !islandContainer.appearingFromHidden
                 NumberAnimation {
                     duration: mainCapsule.morphDuration
                     easing.type: Easing.OutQuint
                 }
             }
             Behavior on height {
+                enabled: !islandContainer.appearingFromHidden
                 NumberAnimation {
                     duration: mainCapsule.morphDuration
                     easing.type: Easing.OutQuint
@@ -2272,7 +2338,10 @@ PanelWindow {
             Behavior on bottomRightRadius { NumberAnimation { duration: mainCapsule.morphDuration; easing.type: Easing.OutQuint } }
             Behavior on color { ColorAnimation { duration: 170; easing.type: Easing.InOutQuad } }
             Behavior on outlineWidth { NumberAnimation { duration: 160; easing.type: Easing.InOutQuad } }
-            Behavior on outlineColor { ColorAnimation { duration: 160; easing.type: Easing.InOutQuad } }
+            Behavior on outlineColor {
+                enabled: !islandContainer.appearingFromHidden
+                ColorAnimation { duration: 160; easing.type: Easing.InOutQuad }
+            }
             border.width: outlineWidth
             border.color: outlineColor
 
@@ -2583,6 +2652,7 @@ PanelWindow {
             RestingIslandLayer {
                 id: restingLayer
                 showCondition: islandContainer.islandState === "normal"
+                fades: !islandContainer.appearingFromHidden
                 timeText: timeObj.currentTime
                 timeFontFamily: root.timeFontFamily
                 textFontFamily: root.textFontFamily
@@ -2988,7 +3058,7 @@ PanelWindow {
             y: mainCapsule.y + mainCapsule.height / 2 - height / 2
             z: 6
             visible: islandContainer.fileShelfBubbleWanted
-            opacity: root.autoHideProgress
+            opacity: root.autoHideProgress * mainCapsule.appear
             scale: 0.96 + root.autoHideProgress * 0.04
             transformOrigin: Item.Center
 
@@ -3066,7 +3136,7 @@ PanelWindow {
             shownX: islandContainer.bubblesBaseX
             hiddenX: mainCapsule.x + mainCapsule.width - width * 0.62
             centerY: mainCapsule.y + mainCapsule.height / 2 - height / 2
-            autoHideProgress: root.autoHideProgress
+            autoHideProgress: root.autoHideProgress * mainCapsule.appear
             autoHideEnabled: root.autoHideEnabled
             onClicked: root.togglePrivacyHudWindow()
             onEntered: {
@@ -3093,7 +3163,7 @@ PanelWindow {
             shownX: islandContainer.bubblesBaseX + (cameraBubble.mounted ? islandContainer.privacyBubbleStep : 0)
             hiddenX: mainCapsule.x + mainCapsule.width - width * 0.62
             centerY: mainCapsule.y + mainCapsule.height / 2 - height / 2
-            autoHideProgress: root.autoHideProgress
+            autoHideProgress: root.autoHideProgress * mainCapsule.appear
             autoHideEnabled: root.autoHideEnabled
             onClicked: root.togglePrivacyHudWindow()
             onEntered: {
@@ -3130,7 +3200,7 @@ PanelWindow {
             y: centerY + (1 - reveal) * (root.atBottom ? -10 : 10)
             z: 6
             visible: mounted
-            opacity: reveal * root.autoHideProgress
+            opacity: reveal * root.autoHideProgress * mainCapsule.appear
             scale: (0.55 + reveal * 0.45) * (0.96 + root.autoHideProgress * 0.04) * (1 + islandContainer.timerCompletionPulse * 0.12)
             transformOrigin: Item.Center
 

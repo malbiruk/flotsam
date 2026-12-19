@@ -28,6 +28,18 @@ ShellRoot {
     // A reveal armed to come during the next slide-out, and whether it did.
     property bool revealArmed: false
     property bool revealedDuringSlideOut: false
+    // A volume display armed to come as the next slide-out ends, and whether it did.
+    property bool volumeArmed: false
+    property bool volumeCame: false
+    // A jump check armed for the middle of the next slide-in, and how many ran.
+    property bool midSlideArmed: false
+    property int midSlideChecks: 0
+    // The capsule's x at an earlier step.
+    property real xBefore: 0
+    // The morph or fade being timed, and the capsule whose changes time it.
+    property var morph: null
+    property var fade: null
+    property var tracked: null
 
     function watch() {
         return Registry.watches[0];
@@ -65,6 +77,30 @@ ShellRoot {
         revealArmed = false;
         revealedDuringSlideOut = true;
         island.showIslandWindow();
+    }
+
+    // As a volume key while the capsule, slid away with a panel, still shrinks to rest.
+    function volumeAfterSlideOut() {
+        if (!volumeArmed || island.autoHideProgress > 0.001)
+            return;
+        volumeArmed = false;
+        // Once the island has switched to the resting layout.
+        Qt.callLater(() => {
+            check(watch().container.islandState === "normal" && !capsuleAtTargetSize(),
+                "the control center slid away: the capsule still shrinks to rest");
+            volume();
+            check(Math.abs(capsule().height - capsule().targetHeight) < 0.5, "slid away, a volume display while the capsule "
+                + "shrinks: at the target height at once, " + capsule().height + " of " + capsule().targetHeight);
+            test.volumeCame = true;
+        });
+    }
+
+    function checkMidSlide() {
+        if (!midSlideArmed || island.autoHideProgress <= 0.001 || island.autoHideProgress >= 1)
+            return;
+        midSlideArmed = false;
+        midSlideChecks++;
+        checkJump("sliding in, at " + island.autoHideProgress);
     }
 
     function cover(covered) {
@@ -133,6 +169,22 @@ ShellRoot {
         island.presentNotificationRecord({ id: 7, appName: "Test", summary: "Hello", body: "", expireTimeoutMs: timeoutMs }, "popup");
     }
 
+    // Wider and taller than notify's.
+    function notifyLonger(timeoutMs) {
+        island.presentNotificationRecord({ id: 8, appName: "Test", summary: "Hello again",
+            body: "Boarding in five minutes at the north pier", expireTimeoutMs: timeoutMs }, "popup");
+    }
+
+    // Critical urgency: a red outline, no timeout.
+    function notifyCritical() {
+        island.presentNotificationRecord({ id: 9, appName: "Test", summary: "Low tide", body: "", urgency: 2 }, "popup");
+    }
+
+    // As a click on the notification.
+    function toggleExpansion() {
+        check(watch().container.toggleNotificationExpansionIfNeeded(), "the notification expands or collapses");
+    }
+
     function volume() {
         watch().container.showTransientCapsule("\ueb75", 0.5);
     }
@@ -157,6 +209,86 @@ ShellRoot {
     function capsuleAtTargetSize() {
         return Math.abs(capsule().height - capsule().targetHeight) < 0.5
             && Math.abs(capsule().displayedWidth - capsule().baseTargetWidth) < 0.5;
+    }
+
+    // Right after a change that starts out of sight: its size and content at once.
+    function checkJump(what) {
+        check(capsuleAtTargetSize(), what + ": the capsule at its target size at once, width " + capsule().displayedWidth
+            + " of " + capsule().baseTargetWidth + ", height " + capsule().height + " of " + capsule().targetHeight);
+        check(resting().opacity === 0, what + ": no resting content, its opacity " + resting().opacity);
+        const layers = incomingLayers();
+        check(layers.length > 0 && layers.every(item => item.opacity === 1),
+            what + ": the incoming content opaque, " + layers.map(item => item.opacity));
+    }
+
+    // The layers shown for the island's current form, other than the resting one.
+    function incomingLayers() {
+        const found = [];
+        const walk = item => {
+            if (item.showCondition === true && item.widestLeftSectionWidth === undefined)
+                found.push(item);
+            Array.from(item.children).forEach(walk);
+        };
+        walk(watch().container);
+        return found;
+    }
+
+    function outlineIsTarget() {
+        return Qt.colorEqual(capsule().outlineColor, capsule().targetOutlineColor);
+    }
+
+    // A change in sight: the capsule passes between its start and target size, and reaches the target no sooner
+    // than 150 ms after the change. Animation time can lag the wall clock under load, so no upper bound.
+    function startMorph(what, change) {
+        const from = { width: capsule().displayedWidth, height: capsule().height };
+        change();
+        check(!capsuleAtTargetSize(), what + ": not at its target size at once");
+        test.morph = { what: what, at: Date.now(), from: from, between: false, reached: 0 };
+        test.tracked = capsule();
+    }
+
+    function noteMorph() {
+        const morph = test.morph;
+        if (!morph || morph.reached)
+            return;
+        const inside = (value, a, b) => Math.min(a, b) + 0.5 < value && value < Math.max(a, b) - 0.5;
+        if (inside(capsule().displayedWidth, morph.from.width, capsule().baseTargetWidth)
+                || inside(capsule().height, morph.from.height, capsule().targetHeight))
+            morph.between = true;
+        // Exactly: the easing comes within half a pixel well before the end.
+        if (capsule().displayedWidth === capsule().baseTargetWidth && capsule().height === capsule().targetHeight)
+            morph.reached = Date.now();
+    }
+
+    function checkMorph() {
+        const morph = test.morph;
+        check(morph.between && morph.reached - morph.at >= 100, morph.what + ": morphs, between start and target: "
+            + morph.between + ", at the target " + (morph.reached ? morph.reached - morph.at + " ms" : "never") + " after the change");
+        test.morph = null;
+    }
+
+    // As startMorph for the capsule's fade in once the window is exposed.
+    function startFade(what, change) {
+        change();
+        test.fade = { what: what, at: Date.now(), between: false, reached: 0 };
+        test.tracked = capsule();
+    }
+
+    function noteFade() {
+        const fade = test.fade;
+        if (!fade || fade.reached)
+            return;
+        if (capsule().opacity > 0.01 && capsule().opacity < 0.99)
+            fade.between = true;
+        if (capsule().opacity === 1)
+            fade.reached = Date.now();
+    }
+
+    function checkFade() {
+        const fade = test.fade;
+        check(fade.between && fade.reached - fade.at >= 100, fade.what + ": fades in: " + fade.between + ", opaque "
+            + (fade.reached ? fade.reached - fade.at + " ms" : "never") + " after");
+        test.fade = null;
     }
 
     // The resting island alone goes to Top, once the capsule has its resting size and is not sliding.
@@ -579,11 +711,13 @@ ShellRoot {
             }],
             [300, () => {
                 check(remap().overlay, "a notification: overlay on");
+                remap().exposed = false;
                 remap().remapping = true;
             }],
             [50, () => {
                 check(layer() === WlrLayer.Overlay && island.WlrLayershell.keyboardFocus === WlrKeyboardFocus.None,
                     "a notification while remapping: no keyboard focus");
+                remap().exposed = true;
                 remap().remapping = false;
             }],
             [50, () => {
@@ -596,12 +730,14 @@ ShellRoot {
             }],
             [100, () => {
                 check(remap().overlay, "the volume display again: overlay on");
+                remap().exposed = false;
                 remap().remapping = true;
             }],
             [1500, () => {
                 check(watch().container.islandState === "normal", "the volume display ended while remapping: at rest");
                 check(layer() === WlrLayer.Overlay && island.WlrLayershell.keyboardFocus === WlrKeyboardFocus.None,
                     "at rest while remapping: Overlay, no keyboard focus");
+                remap().exposed = true;
                 remap().remapping = false;
             }],
             [50, () => check(layer() === WlrLayer.Top && !remap().overlay, "at rest, remapping over: Top")],
@@ -613,6 +749,240 @@ ShellRoot {
                 check(!shown() && layer() === WlrLayer.Top, "the notification slid away: Top");
                 check(topProgress === 0, "Top once out of sight");
             }],
+        ],
+        // The window not drawn, as under a fullscreen window: a display takes its size and content at
+        // once and fades in once the window is exposed.
+        "from-hidden-remap": [
+            [300, () => {
+                remap().exposed = false;
+                volume();
+                checkJump("not exposed, the volume display");
+                check(capsule().opacity === 0, "not exposed, the volume display: transparent");
+            }],
+            [200, () => {
+                checkJump("not exposed, the volume display 200 ms later");
+                check(capsule().opacity === 0, "not exposed: still transparent");
+                // Ends before the window is drawn, as its timeout does.
+                startMorph("a display from hidden ended", () => watch().container.smartRestoreState());
+                check(capsule().opacity === 1, "ended while not exposed: the resting island opaque");
+            }],
+            [400, () => {
+                checkMorph();
+                check(capsuleAtTargetSize() && layer() === WlrLayer.Top, "at rest again, on Top");
+                notify(0);
+                checkJump("not exposed, a notification");
+                check(capsule().opacity === 0, "not exposed, a notification: transparent");
+            }],
+            [100, () => {
+                checkJump("not exposed, the notification 100 ms later");
+                check(capsule().opacity === 0, "not exposed: still transparent");
+                startFade("exposed", () => remap().exposed = true);
+            }],
+            [400, () => {
+                checkFade();
+                startMorph("seen, expanding the notification", toggleExpansion);
+            }],
+            [400, () => {
+                checkMorph();
+                island.removeNotification(7);
+            }],
+            // A volume display, then three notifications, each before the window is drawn.
+            [400, () => {
+                check(capsuleAtTargetSize() && layer() === WlrLayer.Top, "at rest again, on Top");
+                remap().exposed = false;
+                volume();
+                checkJump("not exposed, the volume display again");
+            }],
+            [100, () => {
+                check(layer() === WlrLayer.Overlay, "the volume display: Overlay");
+                notify(0);
+                checkJump("not exposed, a notification over the volume display");
+            }],
+            [100, () => {
+                notifyLonger(0);
+                checkJump("not exposed, a notification over that");
+            }],
+            [100, () => {
+                notifyCritical();
+                checkJump("not exposed, a critical notification over that");
+                check(capsule().isCriticalNotification && outlineIsTarget(), "not exposed, a critical notification: the outline red at once");
+                check(capsule().opacity === 0, "not exposed through four changes: transparent");
+            }],
+        ],
+        // Asked for while the window is still drawn, then mapped again before it draws the display.
+        "from-hidden-race": [
+            [300, () => {
+                volume();
+                Qt.callLater(() => {
+                    check(!capsuleAtTargetSize() && resting().opacity > 0, "exposed, the volume display: it morphs");
+                    remap().exposed = false;
+                    remap().remapping = true;
+                    checkJump("re-mapped during the morph");
+                    check(capsule().opacity === 0, "re-mapped during the morph: transparent");
+                });
+            }],
+            [100, () => {
+                checkJump("remapping, 100 ms later");
+                check(capsule().opacity === 0, "remapping: still transparent");
+                startFade("the new window exposed", () => {
+                    remap().exposed = true;
+                    remap().remapping = false;
+                });
+            }],
+            [400, () => {
+                checkFade();
+                watch().container.smartRestoreState();
+            }],
+            // A critical notification, its outline still turning red.
+            [400, () => {
+                check(capsuleAtTargetSize() && layer() === WlrLayer.Top, "at rest again, on Top");
+                notifyCritical();
+                Qt.callLater(() => {
+                    check(!outlineIsTarget(), "exposed, a critical notification: the outline turns red over time");
+                    remap().exposed = false;
+                    remap().remapping = true;
+                    check(outlineIsTarget(), "re-mapped during that: the outline red at once");
+                    checkJump("re-mapped during the critical notification's morph");
+                });
+            }],
+            [100, () => {
+                remap().exposed = true;
+                remap().remapping = false;
+                island.removeNotification(9);
+            }],
+        ],
+        // A display that starts while the window is mapped again: nothing is drawn until the re-map is over.
+        "from-hidden-remapping": [
+            // Between the new window's expose and its first frame.
+            [300, () => {
+                remap().remapping = true;
+                startFade("remapping, exposed, the volume display", volume);
+                checkJump("remapping, exposed, the volume display");
+                check(capsule().opacity === 0, "remapping, exposed, the volume display: transparent at first");
+            }],
+            [100, () => {
+                checkJump("remapping, exposed, the volume display 100 ms later");
+                remap().remapping = false;
+            }],
+            [400, () => {
+                checkFade();
+                watch().container.smartRestoreState();
+            }],
+            // Before the new window is exposed, as after a popup at rest under a fullscreen window.
+            [400, () => {
+                check(capsuleAtTargetSize() && layer() === WlrLayer.Top, "at rest again, on Top");
+                remap().exposed = false;
+                remap().remapping = true;
+                volume();
+                checkJump("remapping, the volume display");
+                check(capsule().opacity === 0, "remapping, the volume display: transparent");
+            }],
+            [100, () => watch().container.smartRestoreState()],
+            [100, () => {
+                notify(0);
+                checkJump("remapping, a notification after the volume display ended");
+                check(capsule().opacity === 0, "remapping, a notification after the volume display ended: transparent");
+            }],
+            [100, () => remap().exposed = true],
+            // The fade is over, the new window still not drawn.
+            [400, () => {
+                check(capsule().opacity === 1, "exposed while remapping: opaque");
+                toggleExpansion();
+                checkJump("remapping, the notification expanded");
+            }],
+            [100, () => startMorph("remapping over, the notification collapsed", () => {
+                remap().remapping = false;
+                toggleExpansion();
+            })],
+            [400, () => {
+                checkMorph();
+                island.removeNotification(7);
+            }],
+        ],
+        // With music at rest the capsule's centre is off the clock: from hidden it moves at once too.
+        "from-hidden-music": [
+            [300, () => {
+                watch().container.restingMusicVisible = true;
+                media().activePlayer = { trackTitle: "Harbour Lights" };
+            }],
+            [400, () => {
+                check(Math.abs(capsule().centerShift) > 1, "music at rest: the capsule's centre off the clock, by " + capsule().centerShift);
+                remap().exposed = false;
+                volume();
+                checkJump("not exposed, the volume display over music");
+                test.xBefore = capsule().x;
+            }],
+            [100, () => check(capsule().x === test.xBefore, "not exposed, the volume display over music: in place at once, x "
+                + test.xBefore + " then " + capsule().x)],
+        ],
+        // Always, slid away: a display slides in at its size, with its content.
+        "from-hidden-slid": [
+            [300, () => {
+                check(island.autoHideProgress === 0, "always: slid away at start");
+                test.midSlideArmed = true;
+                volume();
+                checkJump("slid away, the volume display");
+            }],
+            // It ends, slides away and goes back to rest.
+            [2000, () => {
+                check(test.midSlideChecks === 1, "the volume display: checked while it slid in");
+                check(island.autoHideProgress === 0 && watch().container.islandState === "normal", "slid away after the volume display");
+                test.midSlideArmed = true;
+                notify(0);
+                checkJump("slid away, a notification");
+            }],
+            [600, () => {
+                check(test.midSlideChecks === 2 && island.autoHideProgress === 1, "the notification: checked while it slid in, then in");
+                startMorph("slid in and seen, expanding the notification", toggleExpansion);
+            }],
+            [400, () => {
+                checkMorph();
+                island.removeNotification(7);
+            }],
+            [1500, () => {
+                check(island.autoHideProgress === 0 && watch().container.islandState === "normal", "slid away after the notification");
+                island.toggleControlCenterWindow();
+            }],
+            [400, () => {
+                check(island.autoHideProgress === 1, "the control center shows");
+                test.volumeArmed = true;
+                island.toggleControlCenterWindow();
+            }],
+            [500, () => check(test.volumeCame, "a volume display came as the control center slid away")],
+        ],
+        // In sight a change morphs.
+        "from-visible": [
+            [300, () => {
+                startMorph("in sight, a notification", () => notify(0));
+                check(capsule().opacity === 1, "in sight, a notification: opaque");
+            }],
+            [400, () => {
+                checkMorph();
+                // As a late frame callback while the notification is drawn on Overlay.
+                check(layer() === WlrLayer.Overlay, "a notification: Overlay");
+                remap().exposed = false;
+                startMorph("drawn on Overlay, not exposed, the next notification", () => notifyLonger(0));
+                check(capsule().opacity === 1, "drawn on Overlay, not exposed, the next notification: opaque");
+            }],
+            [400, () => {
+                checkMorph();
+                remap().exposed = true;
+                // Both: a replaced popup may come back.
+                island.removeNotification(8);
+                island.removeNotification(7);
+            }],
+            [400, () => {
+                check(capsuleAtTargetSize() && layer() === WlrLayer.Top, "at rest again, on Top");
+                remap().exposed = false;
+                notify(0);
+            }],
+            [100, () => startFade("exposed, then dismissed while it fades in", () => remap().exposed = true)],
+            [60, () => {
+                const before = capsule().opacity;
+                island.removeNotification(7);
+                check(capsule().opacity === before, "dismissed while it fades in: no jump in opacity, " + before + " then " + capsule().opacity);
+            }],
+            [400, () => checkFade()],
         ],
     })
 
@@ -634,7 +1004,16 @@ ShellRoot {
         onAutoHideProgressChanged: {
             test.progressChanges++;
             test.revealDuringSlideOut();
+            test.volumeAfterSlideOut();
+            test.checkMidSlide();
         }
+    }
+
+    Connections {
+        target: test.tracked
+        function onDisplayedWidthChanged() { test.noteMorph(); }
+        function onHeightChanged() { test.noteMorph(); }
+        function onOpacityChanged() { test.noteFade(); }
     }
 
     Connections {

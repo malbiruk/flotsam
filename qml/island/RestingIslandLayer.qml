@@ -30,6 +30,8 @@ Item {
     property bool unreadVisible: false
 
     property bool showCondition: true
+    // False: shown and hidden at once.
+    property bool fades: true
     // Room from the output's left margin to the clock's centre: the music section never grows
     // the capsule past it.
     property real roomLeftOfClock: Infinity
@@ -73,7 +75,13 @@ Item {
     opacity: showCondition ? 1 : 0
     visible: opacity > 0.01
 
+    // With fades false, ends a running fade: the write goes through the disabled Behavior.
+    function cutFade() {
+        opacity = Qt.binding(() => showCondition ? 1 : 0);
+    }
+
     Behavior on opacity {
+        enabled: root.fades
         NumberAnimation {
             duration: 110
             easing.type: Easing.InOutQuad
