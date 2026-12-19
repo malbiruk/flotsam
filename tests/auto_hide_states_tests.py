@@ -40,19 +40,23 @@ CASES = [
     ("layers", {"islandAutoHideEnabled": False}, {}),
     ("layers-slide", {"islandAutoHideEnabled": True}, {}),
     ("layers-reveal", {"islandAutoHideEnabled": True}, {}),
+    # The re-map element's inputs, and the layer and keyboard while remapping, with a stand-in for it.
+    ("remap", {"islandAutoHideEnabled": False}, {}),
 ]
 
 
 def fixture(root, directory):
     fixture = directory / "fixture"
     shutil.copytree(root / "qml", fixture / "qml")
-    for name in ("FakeCoverWatch.qml", "auto_hide_states.js"):
+    for name in ("FakeCoverWatch.qml", "FakeOverlayRemap.qml", "auto_hide_states.js"):
         shutil.copy2(root / "tests" / name, fixture)
     shutil.copy2(root / "tests/auto_hide_states.qml", fixture / "shell.qml")
     island = (root / "DynamicIslandWindow.qml").read_text()
     for old, new in (
         ("    CoverWatch {\n        id: coverWatch\n",
          "    FakeCoverWatch {\n        id: coverWatch\n        container: islandContainer\n"),
+        ("    OverlayRemap {\n        id: overlayRemap\n",
+         "    FakeOverlayRemap {\n        id: overlayRemap\n"),
         ("readonly property bool autoHidePointerInside: root.pointerOverIsland()",
          "readonly property bool autoHidePointerInside: coverWatch.pointerInside || root.pointerOverIsland()"),
         ("readonly property bool musicPlaying: ",

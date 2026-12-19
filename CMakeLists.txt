@@ -371,6 +371,11 @@ if(BUILD_TESTING)
     target_link_libraries(cover_watch_tests PRIVATE Qt6::Network Qt6::Qml Qt6::Test)
     add_test(NAME cover_watch COMMAND cover_watch_tests)
 
+    add_executable(overlay_remap_tests tests/overlay_remap_tests.cpp backend/OverlayRemap.cpp backend/OverlayRemap.h)
+    target_include_directories(overlay_remap_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/backend)
+    target_link_libraries(overlay_remap_tests PRIVATE Qt6::Quick Qt6::Qml Qt6::Test)
+    add_test(NAME overlay_remap COMMAND overlay_remap_tests)
+
     add_test(NAME installer COMMAND "${CMAKE_CURRENT_SOURCE_DIR}/tests/installer_tests.sh")
     add_test(NAME charge_limit COMMAND "${CMAKE_CURRENT_SOURCE_DIR}/tests/charge_limit_tests.sh")
     add_test(NAME launcher COMMAND "${CMAKE_CURRENT_SOURCE_DIR}/tests/launcher_tests.sh" "${CMAKE_CURRENT_BINARY_DIR}/flotsam")
@@ -408,6 +413,8 @@ qt_add_qml_module(IslandBackend
         backend/SystemGlanceBackend.cpp
         backend/NotificationActivation.h
         backend/NotificationActivation.cpp
+        backend/OverlayRemap.h
+        backend/OverlayRemap.cpp
         ${COVER_SOURCES}
         "${XDG_ACTIVATION_HEADER}"
         "${XDG_ACTIVATION_CODE}"
@@ -430,6 +437,7 @@ target_link_libraries(IslandBackend PRIVATE
     Qt6::Gui
     Qt6::GuiPrivate
     Qt6::Qml
+    Qt6::Quick
     Qt6::Network
     Qt6::DBus
     Qt6::Concurrent

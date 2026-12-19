@@ -341,9 +341,20 @@ PanelWindow {
     WlrLayershell.layer: root.userConfig.islandAboveFullscreen
         || islandContainer.drawnBeyondRest
         || root.anyConnectivityDetailMounted
+        || overlayRemap.remapping
         ? WlrLayer.Overlay
         : WlrLayer.Top
+    // A hidden surface never commits the switch to Overlay. It is mapped again and stays on Overlay,
+    // without the keyboard, until the new surface draws.
+    OverlayRemap {
+        id: overlayRemap
+        window: root
+        item: islandContainer
+        overlay: root.WlrLayershell.layer === WlrLayer.Overlay
+    }
     WlrLayershell.keyboardFocus: {
+        if (overlayRemap.remapping)
+            return WlrKeyboardFocus.None;
         if (islandContainer.transientSlideOut)
             return WlrKeyboardFocus.None;
         // The polkit password dialog of a power mode or charge limit change needs the keyboard.

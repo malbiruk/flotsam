@@ -33,6 +33,10 @@ ShellRoot {
         return Registry.watches[0];
     }
 
+    function remap() {
+        return Registry.remaps[0];
+    }
+
     function shown() {
         return island.autoHideTargetVisible;
     }
@@ -562,6 +566,45 @@ ShellRoot {
                 check(layer() === WlrLayer.Top && topProgress === 1, "revealed: Top once slid in, at progress " + topProgress);
                 check(capsuleAtTargetSize(), "revealed: the capsule at its resting size");
             }],
+        ],
+        "remap": [
+            [300, () => {
+                check(!remap().overlay, "at rest: overlay off");
+                volume();
+            }],
+            [100, () => { check(remap().overlay, "the volume display: overlay on"); }],
+            [1500, () => {
+                check(!remap().overlay, "the volume display gone: overlay off");
+                notify(0);
+            }],
+            [300, () => {
+                check(remap().overlay, "a notification: overlay on");
+                remap().remapping = true;
+            }],
+            [50, () => {
+                check(layer() === WlrLayer.Overlay && island.WlrLayershell.keyboardFocus === WlrKeyboardFocus.None,
+                    "a notification while remapping: no keyboard focus");
+                remap().remapping = false;
+            }],
+            [50, () => {
+                check(island.WlrLayershell.keyboardFocus === WlrKeyboardFocus.OnDemand, "a notification, remapping over: on demand");
+                island.removeNotification(7);
+            }],
+            [1300, () => {
+                check(!remap().overlay, "the notification gone: overlay off");
+                volume();
+            }],
+            [100, () => {
+                check(remap().overlay, "the volume display again: overlay on");
+                remap().remapping = true;
+            }],
+            [1500, () => {
+                check(watch().container.islandState === "normal", "the volume display ended while remapping: at rest");
+                check(layer() === WlrLayer.Overlay && island.WlrLayershell.keyboardFocus === WlrKeyboardFocus.None,
+                    "at rest while remapping: Overlay, no keyboard focus");
+                remap().remapping = false;
+            }],
+            [50, () => check(layer() === WlrLayer.Top && !remap().overlay, "at rest, remapping over: Top")],
         ],
         "layers-slide": [
             [300, () => { check(!shown() && layer() === WlrLayer.Top, "always: hidden at start, on Top"); notify(500); }],
