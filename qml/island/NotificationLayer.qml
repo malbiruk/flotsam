@@ -168,11 +168,8 @@ Item {
         const result = [];
         for (let i = 0; i < actions.length; i++) {
             const a = actions[i];
-            const aid = (a.id || "").toLowerCase();
-            const atext = (a.text || "").toLowerCase();
-            if (aid === "settings" || aid === "app-settings" || atext === "settings" || atext === "configure") {
+            if (NotificationText.isSettingsAction(a))
                 continue;
-            }
             result.push(a);
         }
         return result;
@@ -185,11 +182,8 @@ Item {
     // The "default" action is always offered as an explicit Open pill (a body click only closes
     // the popup).
     readonly property var openAction: {
-        for (let i = 0; i < filteredActions.length; i++) {
-            if (filteredActions[i].id === "default")
-                return { id: "default", text: NotificationText.openActionLabel(filteredActions[i]), rawText: filteredActions[i].text || "" };
-        }
-        return null;
+        const action = NotificationText.openAction(filteredActions);
+        return action ? { id: "default", text: NotificationText.openActionLabel(action), rawText: action.text || "" } : null;
     }
 
     function shortenActionText(rawText, isPositiveHint) {

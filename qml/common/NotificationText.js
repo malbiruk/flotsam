@@ -179,16 +179,22 @@ function toStyledText(value) {
     return result.replace(/\n/g, "<br>");
 }
 
-// The action a notification's Open button runs: the one with id "default". Takes undefined, an
-// array or a ListModel.
-function defaultAction(actions) {
+function isSettingsAction(action) {
+    const id = (action.id || "").toLowerCase();
+    const label = (action.text || "").toLowerCase();
+    return id === "settings" || id === "app-settings" || label === "settings" || label === "configure";
+}
+
+// The action a notification's Open button runs: the one with id "default", unless it is a
+// settings action. Takes undefined, an array or a ListModel.
+function openAction(actions) {
     if (!actions)
         return null;
     const count = actions.count !== undefined ? actions.count : actions.length;
     for (let i = 0; i < count; i++) {
         const action = actions.get !== undefined ? actions.get(i) : actions[i];
         if (action && action.id === "default")
-            return action;
+            return isSettingsAction(action) ? null : action;
     }
     return null;
 }

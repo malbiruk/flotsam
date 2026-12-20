@@ -30,6 +30,10 @@ ListModel {
         append({id: "a5", appName: "Tidewatch", appIcon: "", summary: "Slack water",
                 body: "No current for twenty minutes.",
                 actions: [], imagePath: "", urgency: 1, timestamp: 5, count: 1});
+        append({id: "a6", appName: "Pebble Chat", appIcon: "", summary: "Preferences", body: "",
+                actions: [{id: "default", text: "Settings"}], imagePath: "", urgency: 1, timestamp: 7, count: 1});
+        append({id: "a7", appName: "Pebble Chat", appIcon: "", summary: "Setup", body: "",
+                actions: [{id: "default", text: "Configure"}], imagePath: "", urgency: 1, timestamp: 8, count: 1});
     }
     function dropFirst() { remove(0); }
     function addFirst() {
@@ -129,7 +133,8 @@ class NotificationListTests : public QObject {
     void reveal(int row)
     {
         QQuickItem *list = listViewIn(layer());
-        list->setProperty("contentY", row >= 3 ? list->property("contentHeight").toReal() - list->height() : 0);
+        const qreal last = list->property("contentHeight").toReal() - list->height();
+        list->setProperty("contentY", std::min(card(row)->parentItem()->y(), last));
     }
 
     QString buttonLabel(int row) const
@@ -216,7 +221,7 @@ private slots:
         QQuickItem *list = listViewIn(layer());
         QVERIFY(list);
         list->setProperty("cacheBuffer", 10000);
-        QTRY_VERIFY(card(4) != nullptr);
+        QTRY_VERIFY(card(6) != nullptr);
         hoverNothing();
     }
 
@@ -247,7 +252,7 @@ private slots:
     {
         hover(1);
         QMetaObject::invokeMethod(m_model.get(), "addFirst");
-        QTRY_COMPARE(cardCount(), 6);
+        QTRY_COMPARE(cardCount(), 8);
         QTest::mouseClick(&m_window, Qt::LeftButton, {}, centre(card(1)));
         QCOMPARE(m_dismissed->count(), 0);
         QCOMPARE(m_activated->count(), 0);
@@ -258,7 +263,7 @@ private slots:
         hoverButton(0);
         QTRY_VERIFY(buttonShows(0));
         QMetaObject::invokeMethod(m_model.get(), "addFirst");
-        QTRY_COMPARE(cardCount(), 6);
+        QTRY_COMPARE(cardCount(), 8);
         hoverButton(0);
         QTRY_VERIFY(buttonShows(0));
         QTest::mouseClick(&m_window, Qt::LeftButton, {}, centre(openButton(0)));
@@ -270,7 +275,7 @@ private slots:
     {
         hover(1);
         QMetaObject::invokeMethod(m_model.get(), "addFirst");
-        QTRY_COMPARE(cardCount(), 6);
+        QTRY_COMPARE(cardCount(), 8);
         QTest::qWait(450);
         click(1);
         QCOMPARE(firstId(*m_dismissed), QVariant(QStringLiteral("a1")));
@@ -306,6 +311,27 @@ private slots:
         QVERIFY(!buttonShows(4));
         click(4);
         QCOMPARE(firstId(*m_dismissed), QVariant(QStringLiteral("a5")));
+        QCOMPARE(m_activated->count(), 0);
+    }
+
+    void aCardWhoseDefaultActionIsSettingsShowsNoButtonAndClickDismissesIt_data()
+    {
+        QTest::addColumn<int>("row");
+        QTest::addColumn<QString>("id");
+        QTest::newRow("Settings") << 5 << QStringLiteral("a6");
+        QTest::newRow("Configure") << 6 << QStringLiteral("a7");
+    }
+
+    void aCardWhoseDefaultActionIsSettingsShowsNoButtonAndClickDismissesIt()
+    {
+        QFETCH(int, row);
+        QFETCH(QString, id);
+        hover(row);
+        QTRY_VERIFY(highlighted(row));
+        QVERIFY(openButton(row));
+        QVERIFY(!buttonShows(row));
+        click(row);
+        QCOMPARE(firstId(*m_dismissed), QVariant(id));
         QCOMPARE(m_activated->count(), 0);
     }
 
@@ -437,6 +463,15 @@ private slots:
         QCOMPARE(m_closed->count(), 0);
     }
 
+    void enterOnASelectedCardWhoseDefaultActionIsSettingsDoesNothing()
+    {
+        for (int i = 0; i < 6; ++i)
+            QTest::keyClick(&m_window, Qt::Key_J);
+        QTest::keyClick(&m_window, Qt::Key_Return);
+        QCOMPARE(m_activated->count(), 0);
+        QCOMPARE(m_dismissed->count(), 0);
+    }
+
     void enterWithoutASelectionDoesNothing()
     {
         QTest::keyClick(&m_window, Qt::Key_Return);
@@ -460,6 +495,15 @@ private slots:
         std::unique_ptr<QObject> popup(component.createWithInitialProperties({{"actions", actions}}));
         QVERIFY2(popup, qPrintable(component.errorString()));
         QCOMPARE(popupLabels(popup.get(), "compactActions"), (QStringList{QStringLiteral("Reply now"), QStringLiteral("Reply")}));
+    }
+
+    void aPopupWhoseDefaultActionIsSettingsHasNoOpenAction()
+    {
+        QQmlComponent component(&m_engine, QUrl::fromLocalFile(QStringLiteral(SOURCE_DIR "/qml/island/NotificationLayer.qml")));
+        QVariantList actions{QVariantMap{{"id", "default"}, {"text", "Settings"}}};
+        std::unique_ptr<QObject> popup(component.createWithInitialProperties({{"actions", actions}}));
+        QVERIFY2(popup, qPrintable(component.errorString()));
+        QVERIFY(popup->property("openAction").isNull());
     }
 
     void thePopupKeepsItsLabelsWithMoreThanTwoActions()
@@ -504,11 +548,11 @@ private slots:
 
     void escapeStillClosesThePanelAfterTheLastRowIsDismissed()
     {
-        for (int i = 0; i < 5; ++i) {
+        for (int i = 0; i < 7; ++i) {
             click(0);
             QMetaObject::invokeMethod(m_model.get(), "dropFirst");
-            QTRY_COMPARE(m_model->property("count").toInt(), 4 - i);
-            QTRY_COMPARE(cardCount(), 4 - i);
+            QTRY_COMPARE(m_model->property("count").toInt(), 6 - i);
+            QTRY_COMPARE(cardCount(), 6 - i);
         }
         QTRY_VERIFY(!listViewIn(layer())->isVisible());
         QTest::keyClick(&m_window, Qt::Key_Escape);

@@ -84,16 +84,38 @@ private slots:
         QCOMPARE(call(QStringLiteral("fromMarkup"), {QStringLiteral("a\nb"), false}), QStringLiteral("a b"));
     }
 
-    void defaultActionIsTheOneWithIdDefault()
+    void openActionIsTheOneWithIdDefault()
     {
         const QJSValue actions = m_engine.evaluate(QStringLiteral("[{id: 'mute', text: 'Mute'}, {id: 'default', text: 'Open'}]"));
-        const QJSValue found = m_engine.globalObject().property(QStringLiteral("defaultAction")).call({actions});
+        const QJSValue found = m_engine.globalObject().property(QStringLiteral("openAction")).call({actions});
         QCOMPARE(found.property(QStringLiteral("text")).toString(), QStringLiteral("Open"));
     }
 
-    void defaultActionIsNullWithoutADefaultOrActions()
+    void openActionIsNullForASettingsDefault_data()
     {
-        const QJSValue function = m_engine.globalObject().property(QStringLiteral("defaultAction"));
+        QTest::addColumn<QString>("actions");
+        QTest::newRow("Settings") << QStringLiteral("[{id: 'default', text: 'Settings'}]");
+        QTest::newRow("configure") << QStringLiteral("[{id: 'default', text: 'configure'}]");
+        QTest::newRow("after another action") << QStringLiteral("[{id: 'mute', text: 'Mute'}, {id: 'default', text: 'Settings'}]");
+    }
+
+    void openActionIsNullForASettingsDefault()
+    {
+        QFETCH(QString, actions);
+        const QJSValue function = m_engine.globalObject().property(QStringLiteral("openAction"));
+        QVERIFY(function.call({m_engine.evaluate(actions)}).isNull());
+    }
+
+    void openActionIgnoresASettingsActionThatIsNotTheDefault()
+    {
+        const QJSValue actions = m_engine.evaluate(QStringLiteral("[{id: 'settings', text: 'Settings'}, {id: 'default', text: 'Reply'}]"));
+        const QJSValue found = m_engine.globalObject().property(QStringLiteral("openAction")).call({actions});
+        QCOMPARE(found.property(QStringLiteral("text")).toString(), QStringLiteral("Reply"));
+    }
+
+    void openActionIsNullWithoutADefaultOrActions()
+    {
+        const QJSValue function = m_engine.globalObject().property(QStringLiteral("openAction"));
         QVERIFY(function.call({m_engine.evaluate(QStringLiteral("[{id: 'mute', text: 'Mute'}]"))}).isNull());
         QVERIFY(function.call({m_engine.evaluate(QStringLiteral("[]"))}).isNull());
         QVERIFY(function.call({QJSValue(QJSValue::UndefinedValue)}).isNull());

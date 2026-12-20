@@ -165,7 +165,7 @@ Item {
                 } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
                     if (currentIndex >= 0 && currentIndex < count) {
                         const item = model.get(currentIndex);
-                        if (item && item.id !== undefined && NotificationText.defaultAction(item.actions) !== null) {
+                        if (item && item.id !== undefined && NotificationText.openAction(item.actions) !== null) {
                             root.notificationActivated(item.id);
                         }
                     }
@@ -278,7 +278,7 @@ Item {
                     return "";
                 }
                 readonly property bool isCritical: model.urgency === 2
-                readonly property var openAction: NotificationText.defaultAction(model.actions)
+                readonly property var openAction: NotificationText.openAction(model.actions)
                 readonly property bool canOpen: openAction !== null
                 readonly property real openReserve: openButton.visible ? openButton.width + 8 : 0
 
