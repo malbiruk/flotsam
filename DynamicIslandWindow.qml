@@ -2141,7 +2141,19 @@ PanelWindow {
             restoreRestingCapsule();
         }
 
-        Timer { id: autoHideTimer; interval: islandContainer.defaultAutoHideInterval; onTriggered: islandContainer.smartRestoreState() }
+        // A QML Timer follows the animation clock, which runs ahead of the wall clock while the island animates.
+        Timer {
+            id: autoHideTimer
+            objectName: "autoHideTimer"
+            interval: islandContainer.defaultAutoHideInterval
+            onTriggered: {
+                const left = Math.min(interval, interval - (Date.now() - islandContainer.autoHideTimerStartedAt));
+                if (left > 0)
+                    islandContainer.restartAutoHideTimer(left);
+                else
+                    islandContainer.smartRestoreState();
+            }
+        }
         Timer {
             id: islandTimerTick
             interval: 250

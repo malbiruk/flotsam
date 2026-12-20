@@ -50,6 +50,8 @@ CASES = [
     ("from-hidden-slid", {"islandAutoHideEnabled": True}, {}),
     ("from-visible", {"islandAutoHideEnabled": False}, {}),
     ("panels", {"islandAutoHideEnabled": True}, {}),
+    # The Timer firing early: the popup and the volume display still last their time.
+    ("wall-clock", {"islandAutoHideEnabled": False}, {}),
 ]
 
 

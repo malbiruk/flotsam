@@ -449,6 +449,34 @@ def case_animating(s):
     s.display("notification", BACKGROUND, remaps=1)
 
 
+def case_popup_time(s):
+    """With the island animating on the desktop, a popup lasts its timeout on the wall clock."""
+    s.start_quickshell({})
+    s.fullscreen(False)
+    s.animate(True)
+    s.check_animating()
+    for number in (1, 2, 3):
+        mark = s.log_size()
+        s.ipc("notify", "2000")
+        s.asked_at(mark)
+        for _ in range(50):
+            text = s.log_since(mark)
+            if re.search(r"REMAP_TEST \d+ open normal", text):
+                break
+            time.sleep(0.1)
+        armed = re.search(r"REMAP_TEST \d+ armed (\d+)", text)
+        ended = re.search(r"REMAP_TEST (\d+) open normal", text)
+        if not (armed and ended):
+            s.problems.append(f"popup {number} did not end in 5 s")
+            break
+        lasted = int(ended[1]) - int(armed[1])
+        commits = text[:ended.start()].count(".commit()")
+        s.check(lasted >= 1980, f"popup {number} of 2000 ms ended after {lasted} ms")
+        s.check(commits >= 15, f"the island drew only {commits} frames during popup {number}")
+        s.notes.append(f"popup {number}: {lasted} ms, {commits} commits")
+        s.wait_rest()
+
+
 def case_five_in_a_row(s):
     """Each display after the one before ended."""
     s.start_quickshell({})
@@ -513,6 +541,7 @@ CASES = [
     ("desktop", case_desktop),
     ("still", case_still),
     ("animating", case_animating),
+    ("popup-time", case_popup_time),
     ("five-in-a-row", case_five_in_a_row),
     ("race", case_race),
     ("keyboard", case_keyboard),

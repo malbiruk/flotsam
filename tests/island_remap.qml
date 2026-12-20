@@ -8,6 +8,8 @@ ShellRoot {
     id: test
     property bool animate: false
     property int nextId: 100
+    // The container whose openState is logged: set by the first notify.
+    property var watched: null
 
     function log(what) {
         console.info("REMAP_TEST " + Date.now() + " " + what);
@@ -49,6 +51,11 @@ ShellRoot {
         }
     }
 
+    Connections {
+        target: test.watched
+        function onOpenStateChanged() { test.log("open " + test.watched.openState); }
+    }
+
     // Stand-in for shell.qml's notification daemon.
     QtObject {
         id: controller
@@ -87,6 +94,8 @@ ShellRoot {
             test.island().presentNotificationRecord(
                 { id: test.nextId, appName: "Harbour", summary: "Ferry at the pier", body: "Boarding in five minutes",
                   expireTimeoutMs: timeoutMs, actions: [{ id: "default", text: "" }] }, "popup");
+            test.watched = test.container(test.island());
+            test.log("armed " + test.watched.autoHideTimerStartedAt);
         }
         function controlCenter(): void {
             test.log("controlCenter");

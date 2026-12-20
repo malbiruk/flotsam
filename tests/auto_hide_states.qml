@@ -189,6 +189,24 @@ ShellRoot {
         watch().container.showTransientCapsule("\ueb75", 0.5);
     }
 
+    // Fires the auto-hide Timer early, as when the animation clock runs ahead of the wall clock.
+    function fireAutoHideEarly() {
+        const find = item => {
+            for (const timer of item.resources)
+                if (timer.objectName === "autoHideTimer")
+                    return timer;
+            for (const child of item.children) {
+                const found = find(child);
+                if (found)
+                    return found;
+            }
+            return null;
+        };
+        const timer = find(watch().container);
+        check(timer && timer.running, "the auto-hide Timer is armed");
+        timer.triggered();
+    }
+
     // As the pointer touching the screen edge and moving away again.
     function touchEdge() {
         island.showAutoHiddenIsland("edge");
@@ -1013,6 +1031,19 @@ ShellRoot {
                 check(cleared.indexOf(-42) === -1, "the notice it merged into stays unread");
             }],
         ]),
+        // The popup and the volume display last their time on the wall clock, whenever the Timer fires.
+        "wall-clock": [
+            [300, () => notify(2000)],
+            [500, () => fireAutoHideEarly()],
+            [1400, () => check(watch().container.islandState === "notification", "the popup: still up at 1900 ms")],
+            [400, () => {
+                check(watch().container.islandState !== "notification", "the popup: gone by 2300 ms");
+                volume();
+            }],
+            [300, () => fireAutoHideEarly()],
+            [800, () => check(watch().container.islandState === "split", "the volume display: still up at 1100 ms")],
+            [400, () => check(watch().container.islandState !== "split", "the volume display: gone by 1500 ms")],
+        ],
         // In sight a change morphs.
         "from-visible": [
             [300, () => {
