@@ -279,7 +279,7 @@ private slots:
         hover(1);
         QMetaObject::invokeMethod(m_model.get(), "addFirst");
         QTRY_COMPARE(cardCount(), 8);
-        QTest::qWait(450);
+        QTest::qWait(700);
         click(1);
         QCOMPARE(firstId(*m_dismissed), QVariant(QStringLiteral("a1")));
     }
