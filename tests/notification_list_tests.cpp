@@ -129,12 +129,15 @@ class NotificationListTests : public QObject {
         return button && button->isVisible();
     }
 
-    // The list shows three rows at the island's height; bring the row into view.
+    // The list shows three rows at the island's height; scroll only a row below them into view.
     void reveal(int row)
     {
         QQuickItem *list = listViewIn(layer());
+        QQuickItem *delegate = card(row)->parentItem();
+        if (delegate->y() + delegate->height() <= list->height())
+            return;
         const qreal last = list->property("contentHeight").toReal() - list->height();
-        list->setProperty("contentY", std::min(card(row)->parentItem()->y(), last));
+        list->setProperty("contentY", std::max<qreal>(0, std::min(delegate->y(), last)));
     }
 
     QString buttonLabel(int row) const

@@ -193,8 +193,8 @@ function openAction(actions) {
     const count = actions.count !== undefined ? actions.count : actions.length;
     for (let i = 0; i < count; i++) {
         const action = actions.get !== undefined ? actions.get(i) : actions[i];
-        if (action && action.id === "default")
-            return isSettingsAction(action) ? null : action;
+        if (action && action.id === "default" && !isSettingsAction(action))
+            return action;
     }
     return null;
 }

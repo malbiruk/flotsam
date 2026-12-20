@@ -113,6 +113,14 @@ private slots:
         QCOMPARE(found.property(QStringLiteral("text")).toString(), QStringLiteral("Reply"));
     }
 
+    // The popup drops settings actions before it looks for the default one; the list agrees.
+    void openActionSkipsASettingsDefaultForALaterDefault()
+    {
+        const QJSValue actions = m_engine.evaluate(QStringLiteral("[{id: 'default', text: 'Settings'}, {id: 'default', text: 'Open'}]"));
+        const QJSValue found = m_engine.globalObject().property(QStringLiteral("openAction")).call({actions});
+        QCOMPARE(found.property(QStringLiteral("text")).toString(), QStringLiteral("Open"));
+    }
+
     void openActionIsNullWithoutADefaultOrActions()
     {
         const QJSValue function = m_engine.globalObject().property(QStringLiteral("openAction"));
