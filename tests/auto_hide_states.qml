@@ -40,8 +40,8 @@ ShellRoot {
     property var morph: null
     property var fade: null
     property var tracked: null
-    // From record() on: each islandState change with its wall-clock time, each value of the reserved
-    // space, whether a slide-out began, and the lowest auto-hide progress.
+    // From record() on: each islandState and dictationMode change with its wall-clock time, each value of
+    // the reserved space, whether a slide-out began, and the lowest auto-hide progress.
     property var recording: null
     property real notifiedAt: 0
     property real volumeAt: 0
@@ -196,7 +196,7 @@ ShellRoot {
     }
 
     function record() {
-        test.recording = { container: watch().container, changes: [], zone: [], slidOut: false,
+        test.recording = { container: watch().container, changes: [], modes: [], zone: [], slidOut: false,
             lowestProgress: island.autoHideProgress };
     }
 
@@ -211,14 +211,51 @@ ShellRoot {
             && container.notificationSummary === summary;
     }
 
+    function dictationShows() {
+        const container = watch().container;
+        return container.islandState === "split" && container.dictationMode;
+    }
+
+    // As voxtype starting to record.
+    function startDictation() {
+        dictation.dictationStartedAtMs = Date.now();
+        dictation.dictationState = "recording";
+    }
+
+    // As voxtype going idle before its outcome is in: the grace keeps the capsule up until endGrace().
+    function idleIntoGrace() {
+        dictation.dictationGrace = true;
+        dictation.dictationState = "idle";
+    }
+
+    function endGrace() {
+        dictation.dictationGrace = false;
+    }
+
+    // As shell.qml ends a session with no result to flash: idle, then the grace ends.
+    function endDictation() {
+        idleIntoGrace();
+        endGrace();
+    }
+
+    // As voxtype ending with a failed outcome: no grace and no result, so dictationShowing turns false with the state.
+    function failDictation() {
+        dictation.dictationState = "idle";
+    }
+
+    // As shell.qml ending a session with a result: it goes up before the state turns idle, and clears after its flash.
+    function endDictationWithResult() {
+        dictation.dictationResult = { chars: 12, limit: 0 };
+        dictation.dictationState = "idle";
+    }
+
     // As a left click on the volume display: what the capsule's click handler runs in state split.
     function clickOsd(action) {
         check(!watch().container.toggleNotificationExpansionIfNeeded(), "a click on the volume display expands nothing");
         watch().container.handleConfiguredClickAction(action);
     }
 
-    // Fires the auto-hide Timer early, as when the animation clock runs ahead of the wall clock.
-    function fireAutoHideEarly() {
+    function findAutoHideTimer() {
         const find = item => {
             for (const timer of item.resources)
                 if (timer.objectName === "autoHideTimer")
@@ -230,7 +267,12 @@ ShellRoot {
             }
             return null;
         };
-        const timer = find(watch().container);
+        return find(watch().container);
+    }
+
+    // Fires the auto-hide Timer early, as when the animation clock runs ahead of the wall clock.
+    function fireAutoHideEarly() {
+        const timer = findAutoHideTimer();
         check(timer && timer.running, "the auto-hide Timer is armed");
         timer.triggered();
     }
@@ -1424,12 +1466,341 @@ ShellRoot {
                 island.removeNotification(7);
             }],
         ],
+        // Dictation shows at once over a popup, which comes back once after it with what was left of its time.
+        // Dictation from rest brings nothing back; a panel keeps dictation back until it closes.
+        "dictation-over-popup": [
+            [300, () => {
+                island.shellRootController = dictation;
+                record();
+                notify(4000);
+            }],
+            [1000, () => {
+                startDictation();
+                check(dictationShows(), "dictation over a popup: the dictation capsule at once");
+                check(watch().container.notificationId === 7 && watch().container.notificationSummary === "Hello",
+                    "dictation over the popup: the popup's id and summary kept");
+            }],
+            // Past the popup's own 4000 ms.
+            [3800, () => {
+                check(dictationShows(), "dictation past the popup's 4000 ms: the dictation capsule stays");
+                endDictation();
+                check(popupIs(7, "Hello"), "dictation ended: the same popup back at once");
+                check(statesSince(0) === "notification split notification",
+                    "popup, dictation, popup, nothing between: " + statesSince(0));
+            }],
+            [2600, () => check(popupIs(7, "Hello"), "the popup back: still up 2600 ms later")],
+            [800, () => {
+                check(watch().container.islandState === "normal" && statesSince(0) === "notification split notification normal",
+                    "the popup back: gone after what was left of its time, " + statesSince(0));
+                const changes = test.recording.changes;
+                const lasted = changes[3].at - changes[2].at;
+                const left = 4000 - (changes[1].at - changes[0].at);
+                check(lasted >= left - 20 && lasted < left + 400,
+                    "the popup back: up for what was left of its 4000 ms, " + left + " ms, not " + lasted + " ms");
+                startDictation();
+                check(dictationShows(), "dictation from rest: the dictation capsule");
+            }],
+            [500, () => endDictation()],
+            [500, () => {
+                check(watch().container.islandState === "normal"
+                    && statesSince(0) === "notification split notification normal split normal",
+                    "dictation from rest ended: nothing came back, " + statesSince(0));
+                island.toggleControlCenterWindow();
+                startDictation();
+                check(watch().container.islandState === "control_center", "dictation starts with a panel open: the panel stays");
+                island.toggleControlCenterWindow();
+                check(dictationShows(), "the panel closed during dictation: the dictation capsule");
+                endDictation();
+            }],
+            [500, () => check(watch().container.islandState === "normal", "dictation ended after the panel: at rest")],
+        ],
+        // A notification during dictation waits and shows after it with its full time; of two only the last, none
+        // once removed. A flotsam notice and a critical one wait too; the critical one stays after.
+        "dictation-arrival": [
+            [300, () => {
+                island.shellRootController = dictation;
+                record();
+                startDictation();
+                check(notify(3000) === false, "a notification during dictation reports no popup");
+                check(dictationShows() && !watch().container.notificationLayerVisible,
+                    "a notification during dictation: the dictation capsule stays, no popup");
+                check(historyHas(7), "a notification during dictation: in the list");
+            }],
+            [2000, () => {
+                check(dictationShows(), "dictation 2 s after the notification: the dictation capsule stays");
+                endDictation();
+                check(popupIs(7, "Hello") && statesSince(0) === "split notification",
+                    "dictation ended: the notification that came during it shows, " + statesSince(0));
+            }],
+            // Its full 3000 ms from the return, not from its arrival 2 s before.
+            [2600, () => check(popupIs(7, "Hello"), "the notification after dictation: still up 2600 ms after the return")],
+            [800, () => {
+                check(watch().container.islandState === "normal" && statesSince(0) === "split notification normal",
+                    "the notification after dictation: gone after its 3000 ms, " + statesSince(0));
+                const changes = test.recording.changes;
+                const lasted = changes[2].at - changes[1].at;
+                check(lasted >= 2980 && lasted < 3400, "the notification after dictation: up for its full 3000 ms, not " + lasted + " ms");
+                startDictation();
+                notify(0);
+                notifyLonger(0);
+            }],
+            [300, () => {
+                test.mark = test.recording.changes.length;
+                endDictation();
+                check(popupIs(8, "Hello again"), "two notifications during dictation: the newest shows after it");
+                island.removeNotification(8);
+                check(watch().container.islandState === "normal" && statesSince(test.mark) === "notification normal",
+                    "the newest dismissed: the older one does not show, " + statesSince(test.mark));
+                check(historyHas(7), "the older notification in the list");
+                startDictation();
+                notify(0);
+                island.removeNotification(7);
+                test.mark = test.recording.changes.length;
+            }],
+            [300, () => {
+                endDictation();
+                check(watch().container.islandState === "normal" && statesSince(test.mark) === "normal",
+                    "a notification removed during dictation: nothing shows after it, " + statesSince(test.mark));
+                startDictation();
+                check(island.presentNotificationRecord({ id: -3, appName: "Flotsam", summary: "Screenshot saved", body: "" }, "popup") === false,
+                    "a flotsam notice during dictation reports no popup");
+                check(notifyCritical() === false, "a critical notification during dictation reports no popup");
+                island.presentNotificationRecord({ id: 12, appName: "Test", summary: "Quiet", body: "" }, "history");
+                check(dictationShows(), "a notice, a critical notification and one for the list during dictation: the dictation capsule stays");
+            }],
+            [300, () => {
+                endDictation();
+                check(popupIs(9, "Low tide"), "dictation ended: the critical notification shows, not the one for the list");
+            }],
+            [3000, () => {
+                check(popupIs(9, "Low tide"), "the critical notification after dictation: still up 3 s later");
+                check(!findAutoHideTimer().running, "the critical notification after dictation: no auto-hide timer running");
+            }],
+        ],
+        // Dictation that ends with a failed outcome (idle at once, no grace, no result) gives the popup back, also
+        // the one that came during it (the second scenario).
+        "dictation-failed-end": [
+            [300, () => {
+                island.shellRootController = dictation;
+                record();
+                notify(4000);
+            }],
+            [500, () => {
+                startDictation();
+                check(dictationShows(), "dictation over a popup: the dictation capsule");
+            }],
+            [500, () => {
+                failDictation();
+                check(popupIs(7, "Hello"), "dictation ended with a failed outcome: the same popup back, " + statesSince(0));
+                check(!dictationShows(), "dictation ended with a failed outcome: not the dictation capsule");
+            }],
+        ],
+        "dictation-failed-end-arrival": [
+            [300, () => {
+                island.shellRootController = dictation;
+                record();
+                startDictation();
+                check(notify(0) === false, "a notification during dictation reports no popup");
+            }],
+            [500, () => {
+                failDictation();
+                check(popupIs(7, "Hello"), "a notification that came during dictation, a failed outcome: it shows, " + statesSince(0));
+                check(!dictationShows(), "a notification that came during dictation, a failed outcome: not the dictation capsule");
+            }],
+        ],
+        // Dictation that ends with a result: the capsule stays for the result's flash, the popup comes back after it.
+        "dictation-result-flash": [
+            [300, () => {
+                island.shellRootController = dictation;
+                record();
+                notify(0);
+            }],
+            [500, () => {
+                startDictation();
+                endDictationWithResult();
+                check(dictationShows(), "dictation ended with a result: the capsule for the flash");
+            }],
+            [1000, () => {
+                check(dictationShows() && !watch().container.notificationLayerVisible,
+                    "during the result flash: the dictation capsule, no popup");
+                dictation.dictationResult = null;
+                check(popupIs(7, "Hello"), "the result flash over: the popup back, " + statesSince(0));
+                check(!dictationShows(), "the result flash over: not the dictation capsule");
+            }],
+        ],
+        // A held critical popup keeps its slot against a normal arrival; a critical arrival takes a held normal one.
+        "dictation-critical-slot": [
+            [300, () => {
+                island.shellRootController = dictation;
+                record();
+                notifyCritical();
+            }],
+            [300, () => {
+                startDictation();
+                check(dictationShows(), "dictation over a critical popup: the dictation capsule");
+                check(notify(3000) === false, "a normal notification during dictation over a held critical one reports no popup");
+                check(historyHas(7), "that normal notification is in the list");
+                endDictation();
+                check(popupIs(9, "Low tide"), "dictation ended: the critical popup back, not the normal one, " + statesSince(0));
+                check(!findAutoHideTimer().running, "the critical popup back: no auto-hide timer running");
+                island.removeNotification(9);
+                notify(5000);
+            }],
+            [300, () => {
+                startDictation();
+                check(dictationShows(), "dictation over a normal popup: the dictation capsule");
+                notifyCritical();
+                endDictation();
+                check(popupIs(9, "Low tide"), "a critical notification over a held normal popup: it takes the slot, " + statesSince(0));
+            }],
+        ],
+        // A volume display over dictation lasts 1250 ms and goes back to dictation; a notification during it shows
+        // after dictation. A display that ends in the grace leaves the dictation capsule until the grace ends.
+        "dictation-osd": [
+            [300, () => {
+                island.shellRootController = dictation;
+                record();
+                startDictation();
+            }],
+            [300, () => {
+                volume();
+                test.volumeAt = Date.now();
+                const container = watch().container;
+                check(container.islandState === "split" && !container.dictationMode, "a volume key during dictation: the volume display");
+                check(notify(0) === false, "a notification during the volume display over dictation reports no popup");
+                check(container.islandState === "split" && !container.dictationMode && !container.notificationLayerVisible,
+                    "a notification during the volume display over dictation: the display stays, no popup");
+            }],
+            [1000, () => check(watch().container.islandState === "split" && !watch().container.dictationMode,
+                "the volume display over dictation: still up at 1000 ms")],
+            [500, () => {
+                check(dictationShows() && !watch().container.notificationLayerVisible,
+                    "the volume display over dictation ended: dictation back, no popup");
+                const back = test.recording.modes.find(mode => mode.dictation && mode.at >= test.volumeAt);
+                const lasted = back ? back.at - test.volumeAt : -1;
+                check(lasted >= 1240 && lasted < 1550, "the volume display over dictation lasts 1250 ms, " + lasted);
+            }],
+            [500, () => {
+                endDictation();
+                check(popupIs(7, "Hello") && statesSince(0) === "split notification",
+                    "dictation ended: the popup that came during the volume display, " + statesSince(0));
+                test.mark = test.recording.changes.length;
+                startDictation();
+                check(dictationShows(), "dictation over the popup: the dictation capsule");
+                volume();
+            }],
+            [1500, () => {
+                check(dictationShows(), "popup, dictation, volume display ended: dictation back, not the popup, " + statesSince(test.mark));
+                volume();
+                idleIntoGrace();
+                check(watch().container.islandState === "split" && !watch().container.dictationMode,
+                    "voxtype idle during the volume display: the display stays");
+            }],
+            [1500, () => {
+                check(dictationShows(),
+                    "the volume display ended in the grace: the dictation capsule, not the popup yet, " + statesSince(test.mark));
+                endGrace();
+                check(popupIs(7, "Hello") && statesSince(test.mark) === "split notification",
+                    "the grace ended: the popup back, " + statesSince(test.mark));
+            }],
+        ],
+        // The clock during dictation: a notification shows as a popup, its end goes back to dictation, and it does
+        // not come back after dictation.
+        "dictation-clock": [
+            [300, () => {
+                island.shellRootController = dictation;
+                record();
+                notify(0);
+                startDictation();
+                check(dictationShows(), "dictation over a popup: the dictation capsule");
+            }],
+            [300, () => {
+                endDictation();
+                check(popupIs(7, "Hello"), "dictation ended: the popup back");
+                island.removeNotification(7);
+                startDictation();
+                island.showClockWindow();
+                check(watch().container.islandState === "normal", "the clock during dictation: at rest");
+                test.mark = test.recording.changes.length;
+                check(notify(1500) === true, "a notification with the clock shown during dictation reports a popup");
+                check(popupIs(7, "Hello"), "a notification with the clock shown during dictation: the popup");
+            }],
+            [1800, () => {
+                check(dictationShows() && statesSince(test.mark) === "notification split",
+                    "the popup's time ended during dictation: dictation back, " + statesSince(test.mark));
+                endDictation();
+                check(watch().container.islandState === "normal" && statesSince(test.mark) === "notification split normal",
+                    "dictation ended: the popup that ended during it does not come back, " + statesSince(test.mark));
+            }],
+            [500, () => check(watch().container.islandState === "normal" && statesSince(test.mark) === "notification split normal",
+                "still at rest 500 ms later, " + statesSince(test.mark))],
+        ],
+        // Not exposed, as under a fullscreen window: dictation takes its size and content at once, from rest and over
+        // a popup, and so does the popup back after it.
+        "dictation-hidden": [
+            [300, () => {
+                island.shellRootController = dictation;
+                record();
+                remap().exposed = false;
+                startDictation();
+                check(dictationShows(), "not exposed, dictation: the dictation capsule");
+                checkJump("not exposed, dictation");
+                check(capsule().opacity === 0, "not exposed, dictation: transparent");
+            }],
+            [100, () => {
+                checkJump("not exposed, dictation 100 ms later");
+                check(capsule().opacity === 0, "not exposed, dictation 100 ms later: still transparent");
+                endDictation();
+            }],
+            [400, () => {
+                check(capsuleAtTargetSize() && layer() === WlrLayer.Top, "at rest again, on Top");
+                notify(0);
+                checkJump("not exposed, a popup");
+                check(capsule().opacity === 0, "not exposed, a popup: transparent");
+                test.mark = test.recording.changes.length;
+            }],
+            [100, () => {
+                startDictation();
+                check(dictationShows(), "not exposed, dictation over a popup: the dictation capsule at once");
+                checkJump("not exposed, dictation over a popup");
+                check(capsule().opacity === 0, "not exposed, dictation over a popup: transparent");
+            }],
+            [200, () => {
+                endDictation();
+                check(popupIs(7, "Hello") && statesSince(test.mark) === "split notification",
+                    "not exposed, dictation ended: the popup back, " + statesSince(test.mark));
+                checkJump("not exposed, the popup back after dictation");
+                check(capsule().opacity === 0, "not exposed, the popup back after dictation: transparent");
+                startFade("exposed", () => remap().exposed = true);
+            }],
+            [400, () => {
+                checkFade();
+                check(capsuleAtTargetSize(), "exposed: the popup at its size");
+                island.removeNotification(7);
+            }],
+        ],
     })
 
     FileView {
         id: config
         path: UserConfig.userConfigPath
         blockWrites: true
+    }
+
+    // Stands in for shell.qml's dictation, with notifying properties; the dictation scenarios make it the
+    // island's shellRootController.
+    QtObject {
+        id: dictation
+        property string dictationState: "idle"
+        property var dictationResult: null
+        property bool dictationGrace: false
+        readonly property bool dictationShowing: dictationState !== "idle" || dictationResult !== null || dictationGrace
+        property var dictationWaveform: new Array(32).fill(0)
+        property int dictationWaveformSerial: 0
+        property int dictationColumnMs: 94
+        property real dictationStartedAtMs: 0
+        property int dictationLimitSecs: 0
+        property real dictationFinalSecs: 0
     }
 
     DynamicIslandWindow {
@@ -1458,6 +1829,7 @@ ShellRoot {
     Connections {
         target: test.recording ? test.recording.container : null
         function onIslandStateChanged() { test.recording.changes.push({ state: test.recording.container.islandState, at: Date.now() }); }
+        function onDictationModeChanged() { test.recording.modes.push({ dictation: test.recording.container.dictationMode, at: Date.now() }); }
         function onTransientSlideOutChanged() { test.recording.slidOut = test.recording.slidOut || test.recording.container.transientSlideOut; }
     }
 

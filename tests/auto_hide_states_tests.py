@@ -61,6 +61,16 @@ CASES = [
     ("osd-over-popup-expanded", {"islandAutoHideEnabled": False}, {}),
     ("osd-over-popup-always", {"islandAutoHideEnabled": True}, {}),
     ("osd-over-popup-hidden", {"islandAutoHideEnabled": False}, {}),
+    # Dictation shows at once, also over a popup, which comes back after it; a notification during dictation waits.
+    ("dictation-over-popup", {"islandAutoHideEnabled": False}, {}),
+    ("dictation-arrival", {"islandAutoHideEnabled": False}, {}),
+    ("dictation-failed-end", {"islandAutoHideEnabled": False}, {}),
+    ("dictation-failed-end-arrival", {"islandAutoHideEnabled": False}, {}),
+    ("dictation-result-flash", {"islandAutoHideEnabled": False}, {}),
+    ("dictation-critical-slot", {"islandAutoHideEnabled": False}, {}),
+    ("dictation-osd", {"islandAutoHideEnabled": False}, {}),
+    ("dictation-clock", {"islandAutoHideEnabled": False}, {}),
+    ("dictation-hidden", {"islandAutoHideEnabled": False}, {}),
 ]
 
 

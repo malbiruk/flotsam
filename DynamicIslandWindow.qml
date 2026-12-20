@@ -1277,8 +1277,9 @@ PanelWindow {
         property bool notificationTimeoutPaused: false
         property int notificationTimeoutRemaining: 0
         property real autoHideTimerStartedAt: 0
-        // A popup under the volume or brightness display: "shown" until it comes back, with what was
-        // left of its time (-1: its full timeout). Its content stays in the notification properties.
+        // A popup under the volume or brightness display or the dictation capsule ("shown"), or one that
+        // arrived during dictation ("waiting"), until it comes back, with what was left of its time (-1:
+        // its full timeout). Its content stays in the notification properties.
         property string heldPopup: ""
         property int heldPopupRemainingMs: -1
 
@@ -1373,7 +1374,6 @@ PanelWindow {
         readonly property bool fileShelfCanAutoOpen: islandState === "normal"
         readonly property bool userPanelOpen: ["expanded", "control_center", "notification_center", "file_shelf",
             "clipboard", "weather", "calendar", "glance", "privacy_hud"].indexOf(openState) !== -1
-        readonly property bool blocksTransientSplit: userPanelOpen || openState === "notification"
         readonly property bool splitShowsDictation: islandState === "split" && dictationMode
         readonly property bool splitShowsProgress: islandState === "split" && !dictationMode && osdProgress >= 0
         readonly property bool splitShowsText: islandState === "split" && !dictationMode && osdProgress < 0 && osdCustomText !== ""
@@ -1859,11 +1859,13 @@ PanelWindow {
         }
 
         // No auto-hide timer, and not through showTransientCapsule, whose reveal filter would
-        // drop it. `force` skips blocksTransientSplit: smartRestoreState calls it as the
-        // blocking panel or popup closes.
+        // drop it. A panel keeps it back and a popup waits under it, except with `force`, which
+        // smartRestoreState passes as what showed during dictation closes.
         function showDictationCapsule(force) {
-            if (blocksTransientSplit && !force)
+            if (userPanelOpen && !force)
                 return;
+            if (openState === "notification" && !force)
+                holdPopupOnScreen();
             dictationMode = true;
             stopAutoHideTimer();
             enterState("split");
@@ -1915,6 +1917,18 @@ PanelWindow {
                 addNotificationToHistory(record);
             if (popupBlocked)
                 return false;
+            // Not over dictation: it shows once dictation ends, the last of several. Not through
+            // clearTransientCapsule, which would end dictationMode.
+            if (openState === "split" && root.dictationShowing) {
+                // A held critical popup keeps the slot against a lesser arrival.
+                if (heldPopup !== "" && notificationUrgency === 2 && record.urgency !== 2)
+                    return false;
+                setNotificationPopupContent(record);
+                notificationExpanded = false;
+                heldPopup = "waiting";
+                heldPopupRemainingMs = -1;
+                return false;
+            }
 
             clearTransientCapsule();
             setNotificationPopupContent(record);
@@ -2107,13 +2121,18 @@ PanelWindow {
                 root.closeAllConnectivityDetails();
             // While voxtype dictates or flashes its result, whatever closes (OSD, popup, panel)
             // returns to its capsule. Not for the grace alone: the capsule is about to leave.
-            if (root.dictationState !== "idle"
-                    || (root.shellRootController && root.shellRootController.dictationResult)) {
+            // dictationShowing first: root.dictationState can still be stale when a failed outcome ends it.
+            if (root.dictationShowing && (root.dictationState !== "idle"
+                    || (root.shellRootController && root.shellRootController.dictationResult))) {
                 showDictationCapsule(true);
                 return;
             }
             if (heldPopup !== "") {
-                returnHeldPopup();
+                // In the grace, back to the capsule: the popup shows as the capsule leaves, not before.
+                if (root.dictationShowing)
+                    showDictationCapsule(true);
+                else
+                    returnHeldPopup();
                 return;
             }
             if (islandState !== "normal" && root.transientCanSlideOut(byClick))
