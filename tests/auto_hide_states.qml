@@ -1867,6 +1867,38 @@ ShellRoot {
             }],
             [500, () => checkNothingAfter("a normal notification behind the control center, 500 ms later")],
         ],
+        // A normal notification with the same app, summary and body as the critical one behind the control center
+        // gets its own row in the list; the critical one still shows as the panel closes.
+        "critical-behind-panel-duplicate": [
+            [300, () => {
+                record();
+                island.toggleControlCenterWindow();
+                notifyUrgent(9, "Low tide");
+                check(island.presentNotificationRecord({ id: 10, appName: "Harbor", summary: "Low tide",
+                    body: "Boats stay in", urgency: 1 }, "popup") === false, "a normal duplicate behind the control center reports no popup");
+                const model = watch().container.notificationHistoryModel;
+                check(model.count === 2 && historyHas(9) && historyHas(10),
+                    "a critical notification and its normal duplicate: two rows in the list, " + model.count);
+            }],
+            [300, () => {
+                island.toggleControlCenterWindow();
+                checkUrgentBack("the control center closed after a normal duplicate", 9, "Low tide");
+            }],
+            // At rest, a normal notification and then a critical duplicate fold into one row: the critical one, counted twice.
+            [300, () => {
+                island.removeNotification(9);
+                island.removeNotification(10);
+                const model = watch().container.notificationHistoryModel;
+                model.clear();
+                island.presentNotificationRecord({ id: 11, appName: "Harbor", summary: "Low tide",
+                    body: "Boats stay in", urgency: 1 }, "popup");
+                notifyUrgent(12, "Low tide");
+                const row = model.count === 1 ? model.get(0) : null;
+                check(row !== null && row.id === 12 && row.urgency === 2 && row.count === 2,
+                    "a normal notification, then a critical duplicate: one row, the critical one, counted twice; rows "
+                    + model.count + (row ? ", id " + row.id + ", urgency " + row.urgency + ", count " + row.count : ""));
+            }],
+        ],
         // Panel to panel, and a show request for the open panel, keep the critical one with its text; it shows as the
         // last panel closes, also by its close request.
         "critical-behind-panel-switch": [

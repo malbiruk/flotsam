@@ -694,8 +694,9 @@ Scope {
             const other = trackedNotifications[ids[i]];
             if (!other || other.id === notification.id || other.transient)
                 continue;
+            // A more urgent one stays: a critical held behind a panel must not go with its quieter copy.
             if (other.appName === notification.appName && other.summary === notification.summary
-                    && other.body === notification.body)
+                    && other.body === notification.body && Number(other.urgency) <= Number(notification.urgency))
                 other.expire();
         }
     }

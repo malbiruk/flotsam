@@ -2072,7 +2072,7 @@ PanelWindow {
         }
 
         // Store in notification history: an update of the same id replaces its entry; identical
-        // content is aggregated with a count.
+        // content is aggregated with a count, unless the older one is more urgent.
         function addNotificationToHistory(record) {
             if (!notificationHistoryModel)
                 return;
@@ -2087,7 +2087,8 @@ PanelWindow {
                     break;
                 }
                 if (existingIndex === -1 && item && item.appName === record.appName
-                        && item.summary === record.summary && item.body === record.body) {
+                        && item.summary === record.summary && item.body === record.body
+                        && item.urgency <= record.urgency) {
                     existingIndex = i;
                     count = (item.count || 1) + 1;
                 }
