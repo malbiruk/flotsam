@@ -1242,9 +1242,17 @@ PanelWindow {
             // Something else (e.g. a notification) took over during the slide-out.
             if (islandState !== "normal")
                 stopTransientSlideOut();
-            if (islandState === "notification_center" && root.shellRootController
+        }
+
+        // Rows that arrived while the list was open were seen there: leaving it, nothing stays unread.
+        // By openState: once the list slides away, what arrives is not seen.
+        property bool notificationListWasOpen: false
+        onOpenStateChanged: {
+            const listOpen = openState === "notification_center";
+            if ((listOpen || notificationListWasOpen) && root.shellRootController
                     && root.shellRootController.markNotificationsRead)
                 root.shellRootController.markNotificationsRead();
+            notificationListWasOpen = listOpen;
         }
 
         // Pointer position over the whole layer surface. Hover-collapse uses it instead of

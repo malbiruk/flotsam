@@ -383,8 +383,8 @@ Scope {
     property int internalNotificationSerial: 0
     // Action key per notification id, waiting for its activation token.
     property var pendingNotificationActions: ({})
-    // Unread: notifications that reached the history since the notification center was last
-    // opened (on any screen) and are still around. Transient ones don't count; ones held back by
+    // Unread: notifications that reached the history while no notification list was open (on any
+    // screen) and are still around. Transient ones don't count; ones held back by
     // do-not-disturb do, and tide's own notices only when a panel kept them from popping up.
     property var unreadNotificationIds: ({})
     property int unreadNotificationCount: 0

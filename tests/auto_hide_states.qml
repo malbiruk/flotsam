@@ -1029,6 +1029,42 @@ ShellRoot {
                 island.presentNotificationRecord(Object.assign({ id: -42 }, notice), "history");
                 check(cleared.indexOf(-41) !== -1, "a merged notice is no longer unread");
                 check(cleared.indexOf(-42) === -1, "the notice it merged into stays unread");
+                // As shell.qml: a notification that reaches the list is unread until the list shows it.
+                island.shellRootController = {
+                    unread: [],
+                    setNotificationUnread(id, unread) {
+                        this.unread = this.unread.filter(other => other !== id).concat(unread ? [id] : []);
+                    },
+                    markNotificationsRead() { this.unread = []; }
+                };
+                island.shellRootController.setNotificationUnread(5, true);
+                island.toggleNotificationCenterWindow();
+                check(island.shellRootController.unread.length === 0, "opening the notification list reads what is in it");
+                notify(0);
+                island.shellRootController.setNotificationUnread(7, true);
+                island.toggleNotificationCenterWindow();
+            }],
+            [500, () => {
+                check(watch().container.islandState === "normal", "the notification list closed");
+                check(island.shellRootController.unread.length === 0, "a row that arrived in the open list is read once it closes");
+                island.toggleNotificationCenterWindow();
+            }],
+            [150, () => {
+                island.toggleNotificationCenterWindow();
+                check(watch().container.transientSlideOut, "the notification list slides away");
+                island.presentNotificationRecord({ id: 11, appName: "Test", summary: "Quiet", body: "" }, "history");
+                island.shellRootController.setNotificationUnread(11, true);
+            }],
+            [500, () => {
+                check(island.shellRootController.unread.indexOf(11) !== -1, "a row that arrived as the list slid away stays unread");
+                island.toggleControlCenterWindow();
+                notifyCritical(0);
+                island.shellRootController.setNotificationUnread(9, true);
+                island.toggleControlCenterWindow();
+            }],
+            [500, () => {
+                check(watch().container.islandState === "normal", "the control center closed");
+                check(island.shellRootController.unread.indexOf(9) !== -1, "a row that arrived behind the control center stays unread");
             }],
         ]),
         // The popup and the volume display last their time on the wall clock, whenever the Timer fires.
