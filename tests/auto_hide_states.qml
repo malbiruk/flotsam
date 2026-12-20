@@ -166,7 +166,7 @@ ShellRoot {
         "A medium line", "La la la ".repeat(20), "Song", "A medium line", "Oh", "Hi"]
 
     function notify(timeoutMs) {
-        island.presentNotificationRecord({ id: 7, appName: "Test", summary: "Hello", body: "", expireTimeoutMs: timeoutMs }, "popup");
+        return island.presentNotificationRecord({ id: 7, appName: "Test", summary: "Hello", body: "", expireTimeoutMs: timeoutMs }, "popup");
     }
 
     // Wider and taller than notify's.
@@ -177,7 +177,7 @@ ShellRoot {
 
     // Critical urgency: a red outline, no timeout.
     function notifyCritical() {
-        island.presentNotificationRecord({ id: 9, appName: "Test", summary: "Low tide", body: "", urgency: 2 }, "popup");
+        return island.presentNotificationRecord({ id: 9, appName: "Test", summary: "Low tide", body: "", urgency: 2 }, "popup");
     }
 
     // As a click on the notification.
@@ -324,6 +324,37 @@ ShellRoot {
         }],
         [450, () => check(!shown(), "a hide by IPC holds after a password prompt")],
     ])
+
+    function historyHas(id) {
+        const model = watch().container.notificationHistoryModel;
+        for (let i = 0; i < model.count; i++) {
+            if (model.get(i).id === id)
+                return true;
+        }
+        return false;
+    }
+
+    // With `what` open (the island in `state`), a popup-mode notification and a critical one go to the list
+    // and show no popup; presenting them reports that no popup was shown.
+    function checkNoPopup(what, state) {
+        const container = watch().container;
+        container.notificationHistoryModel.clear();
+        [[7, notify], [9, notifyCritical]].forEach(([id, present]) => {
+            check(present(0) === false, what + ": presenting notification " + id + " reports no popup");
+            check(container.islandState === state,
+                what + ": the state stays " + state + " after notification " + id + ", it is " + container.islandState);
+            check(!container.notificationLayerVisible, what + ": no popup layer for notification " + id);
+            check(historyHas(id), what + ": notification " + id + " in the list");
+        });
+    }
+
+    readonly property var userPanels: [
+        ["expanded", "togglePlayerWindow"], ["control_center", "toggleControlCenterWindow"],
+        ["notification_center", "toggleNotificationCenterWindow"], ["file_shelf", "toggleFileShelfWindow"],
+        ["clipboard", "toggleClipboardWindow"], ["weather", "toggleWeatherWindow"],
+        ["calendar", "toggleCalendarWindow"], ["glance", "toggleGlanceWindow"],
+        ["privacy_hud", "togglePrivacyHudWindow"]
+    ]
 
     // Each step runs the given time after the one before.
     readonly property var scenarios: ({
@@ -950,6 +981,38 @@ ShellRoot {
             }],
             [500, () => check(test.volumeCame, "a volume display came as the control center slid away")],
         ],
+        // A panel the user opened shows no popup; a notification goes to the list. One that slid away does.
+        "panels": test.userPanels.map(([state, open]) => [150, () => {
+            island[open]();
+            check(watch().container.islandState === state, open + " opens " + state);
+            checkNoPopup(state, state);
+        }]).concat([
+            [150, () => {
+                island.togglePrivacyHudWindow();
+                check(watch().container.transientSlideOut, "the privacy HUD closed: it slides away");
+                check(notify(0), "a panel sliding away: presenting the notification reports a popup");
+                check(watch().container.islandState === "notification" && watch().container.notificationLayerVisible,
+                    "a panel sliding away: the notification shows");
+                island.removeNotification(7);
+            }],
+            [2000, () => {
+                check(island.autoHideProgress === 0 && watch().container.islandState === "normal", "slid away at rest");
+                island.toggleStandalonePowerDetail();
+            }],
+            [500, () => {
+                check(island.powerDetailStandalone && island.powerConnectivityDetailOpen, "the battery popup opens");
+                checkNoPopup("the battery popup", "normal");
+                check(island.powerConnectivityDetailOpen, "the battery popup stays open");
+                // A notice merged into a newer one with the same text no longer counts as unread.
+                const cleared = [];
+                island.shellRootController = { setNotificationUnread: (id, unread) => { if (!unread) cleared.push(id); } };
+                const notice = { appName: "Timer", summary: "Time is up!", body: "Done", urgency: 1 };
+                island.presentNotificationRecord(Object.assign({ id: -41 }, notice), "history");
+                island.presentNotificationRecord(Object.assign({ id: -42 }, notice), "history");
+                check(cleared.indexOf(-41) !== -1, "a merged notice is no longer unread");
+                check(cleared.indexOf(-42) === -1, "the notice it merged into stays unread");
+            }],
+        ]),
         // In sight a change morphs.
         "from-visible": [
             [300, () => {

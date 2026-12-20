@@ -21,6 +21,19 @@ Item {
     signal notificationDismissRequested(var id)
     signal notificationActivated(var id)
 
+    // A row inserted at the top shifts the cards under the pointer; a click right after is not for the card now there.
+    function justInserted() { return insertSettle.running; }
+
+    Timer {
+        id: insertSettle
+        interval: 400
+    }
+
+    Connections {
+        target: root.notificationModel
+        function onRowsInserted() { insertSettle.restart(); }
+    }
+
     readonly property real headerHeight: 28
     readonly property real listTopGap: 9
     readonly property real cardHeight: 49
@@ -423,7 +436,7 @@ Item {
                     anchors.fill: parent
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: root.notificationDismissRequested(model.id)
+                    onClicked: if (!root.justInserted()) root.notificationDismissRequested(model.id)
                 }
 
                 Rectangle {
@@ -463,7 +476,7 @@ Item {
                         anchors.fill: parent
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: root.notificationActivated(model.id)
+                        onClicked: if (!root.justInserted()) root.notificationActivated(model.id)
                     }
                 }
             }

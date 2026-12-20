@@ -762,8 +762,9 @@ PanelWindow {
 
     // Called by the notification daemon in shell.qml with a record and a mode:
     // "popup" (show + history), "update" (refresh in place), "history" (record only).
+    // Returns whether the popup was shown.
     function presentNotificationRecord(record, mode) {
-        islandContainer.presentNotificationRecord(record, mode);
+        return islandContainer.presentNotificationRecord(record, mode);
     }
 
     function removeNotification(id) {
@@ -1357,16 +1358,9 @@ PanelWindow {
             && islandState === "normal"
         readonly property real privacyBubblesOffset: (cameraBubble.mounted ? privacyBubbleStep : 0) + (micBubble.mounted ? privacyBubbleStep : 0)
         readonly property bool fileShelfCanAutoOpen: islandState === "normal"
-        readonly property bool blocksTransientSplit: !transientSlideOut && (islandState === "expanded"
-            || islandState === "control_center"
-            || islandState === "notification"
-            || islandState === "file_shelf"
-            || islandState === "clipboard"
-            || islandState === "weather"
-            || islandState === "calendar"
-            || islandState === "privacy_hud"
-            || islandState === "glance"
-            || islandState === "notification_center")
+        readonly property bool userPanelOpen: ["expanded", "control_center", "notification_center", "file_shelf",
+            "clipboard", "weather", "calendar", "glance", "privacy_hud"].indexOf(openState) !== -1
+        readonly property bool blocksTransientSplit: userPanelOpen || openState === "notification"
         readonly property bool splitShowsDictation: islandState === "split" && dictationMode
         readonly property bool splitShowsProgress: islandState === "split" && !dictationMode && osdProgress >= 0
         readonly property bool splitShowsText: islandState === "split" && !dictationMode && osdProgress < 0 && osdCustomText !== ""
@@ -1867,23 +1861,24 @@ PanelWindow {
             const record = normalizeNotification(raw);
             if (mode === "update") {
                 updateNotificationRecord(record);
-                return;
+                return false;
             }
 
-            const popupBlocked = mode !== "popup" || openState === "control_center"
-                || openState === "expanded" || openState === "file_shelf";
+            const popupBlocked = mode !== "popup" || userPanelOpen
+                || (root.powerDetailStandalone && root.powerConnectivityDetailOpen);
             // Everything but transient notifications reaches the history, so tide's own feedback
             // (negative ids) is still there when the popup is blocked.
             if (!record.transient)
                 addNotificationToHistory(record);
             if (popupBlocked)
-                return;
+                return false;
 
             clearTransientCapsule();
             setNotificationPopupContent(record);
             notificationExpanded = false;
             enterState("notification");
             startNotificationTimeout();
+            return true;
         }
 
         // How long the popup stays: never for critical urgency, the app's expire_timeout when it
@@ -1980,15 +1975,19 @@ PanelWindow {
                     count = (item.count || 1) + 1;
                 }
             }
-            if (existingIndex !== -1)
+            if (existingIndex !== -1) {
+                const mergedId = notificationHistoryModel.get(existingIndex).id;
                 notificationHistoryModel.remove(existingIndex);
+                if (mergedId !== record.id && root.shellRootController && root.shellRootController.setNotificationUnread)
+                    root.shellRootController.setNotificationUnread(mergedId, false);
+            }
 
             notificationHistoryModel.insert(0, notificationHistoryEntry(record, count));
             trimNotificationHistory();
         }
 
         // Real notifications and tide's own notices have separate caps, so feedback never
-        // pushes real notifications out. A real one that falls out no longer counts as unread.
+        // pushes real notifications out. One that falls out no longer counts as unread.
         function trimNotificationHistory() {
             let real = 0;
             let internal = 0;
@@ -1999,7 +1998,7 @@ PanelWindow {
                     continue;
                 notificationHistoryModel.remove(i);
                 i--;
-                if (id >= 0 && root.shellRootController && root.shellRootController.setNotificationUnread)
+                if (root.shellRootController && root.shellRootController.setNotificationUnread)
                     root.shellRootController.setNotificationUnread(id, false);
             }
         }

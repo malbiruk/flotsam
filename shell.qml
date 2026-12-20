@@ -384,8 +384,8 @@ Scope {
     // Action key per notification id, waiting for its activation token.
     property var pendingNotificationActions: ({})
     // Unread: notifications that reached the history since the notification center was last
-    // opened (on any screen) and are still around. Transient ones and tide's own notices don't
-    // count; ones held back by do-not-disturb do.
+    // opened (on any screen) and are still around. Transient ones don't count; ones held back by
+    // do-not-disturb do, and tide's own notices only when a panel kept them from popping up.
     property var unreadNotificationIds: ({})
     property int unreadNotificationCount: 0
 
@@ -459,9 +459,13 @@ Scope {
         let target = popupWindow || null;
         if (!target)
             shellRoot.forFocusedWindow((window) => target = window);
+        // Behind a panel the popup does not show: the notice is then unread, as a daemon one is.
         shellRoot.forEachWindow((window) => {
-            if (window.presentNotificationRecord)
-                window.presentNotificationRecord(record, window === target && (urgent || !focusEnabled) ? "popup" : "history");
+            if (!window.presentNotificationRecord)
+                return;
+            const popup = window === target && (urgent || !focusEnabled);
+            if (!window.presentNotificationRecord(record, popup ? "popup" : "history") && popup)
+                shellRoot.setNotificationUnread(record.id, true);
         });
     }
 
@@ -745,6 +749,7 @@ Scope {
             if (window.clearNotificationHistory)
                 window.clearNotificationHistory();
         });
+        markNotificationsRead();
     }
 
     function notificationAction(id, actionKey) {

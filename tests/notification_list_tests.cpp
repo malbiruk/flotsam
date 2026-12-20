@@ -32,6 +32,10 @@ ListModel {
                 actions: [], imagePath: "", urgency: 1, timestamp: 5, count: 1});
     }
     function dropFirst() { remove(0); }
+    function addFirst() {
+        insert(0, {id: "n1", appName: "Tidewatch", appIcon: "", summary: "Fresh", body: "",
+                   actions: [{id: "default", text: ""}], imagePath: "", urgency: 1, timestamp: 6, count: 1});
+    }
 })";
 
 QList<QQuickItem *> below(QQuickItem *item)
@@ -237,6 +241,39 @@ private slots:
         click(1);
         QVERIFY(m_dismissed->count() == 1);
         QCOMPARE(m_activated->count(), 0);
+    }
+
+    void aClickRightAfterARowIsInsertedDoesNothing()
+    {
+        hover(1);
+        QMetaObject::invokeMethod(m_model.get(), "addFirst");
+        QTRY_COMPARE(cardCount(), 6);
+        QTest::mouseClick(&m_window, Qt::LeftButton, {}, centre(card(1)));
+        QCOMPARE(m_dismissed->count(), 0);
+        QCOMPARE(m_activated->count(), 0);
+    }
+
+    void aButtonClickRightAfterARowIsInsertedDoesNothing()
+    {
+        hoverButton(0);
+        QTRY_VERIFY(buttonShows(0));
+        QMetaObject::invokeMethod(m_model.get(), "addFirst");
+        QTRY_COMPARE(cardCount(), 6);
+        hoverButton(0);
+        QTRY_VERIFY(buttonShows(0));
+        QTest::mouseClick(&m_window, Qt::LeftButton, {}, centre(openButton(0)));
+        QCOMPARE(m_dismissed->count(), 0);
+        QCOMPARE(m_activated->count(), 0);
+    }
+
+    void aClickAfterTheInsertSettlesActsOnTheCardUnderThePointer()
+    {
+        hover(1);
+        QMetaObject::invokeMethod(m_model.get(), "addFirst");
+        QTRY_COMPARE(cardCount(), 6);
+        QTest::qWait(450);
+        click(1);
+        QCOMPARE(firstId(*m_dismissed), QVariant(QStringLiteral("a1")));
     }
 
     void hoveringACardThatCanBeOpenedShowsOpen()

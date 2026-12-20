@@ -49,6 +49,7 @@ CASES = [
     ("from-hidden-music", {"islandAutoHideEnabled": False}, {}),
     ("from-hidden-slid", {"islandAutoHideEnabled": True}, {}),
     ("from-visible", {"islandAutoHideEnabled": False}, {}),
+    ("panels", {"islandAutoHideEnabled": True}, {}),
 ]
 
 
