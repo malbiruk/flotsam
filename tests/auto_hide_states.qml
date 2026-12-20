@@ -40,6 +40,12 @@ ShellRoot {
     property var morph: null
     property var fade: null
     property var tracked: null
+    // From record() on: each islandState change with its wall-clock time, each value of the reserved
+    // space, whether a slide-out began, and the lowest auto-hide progress.
+    property var recording: null
+    property real notifiedAt: 0
+    property real volumeAt: 0
+    property int mark: 0
 
     function watch() {
         return Registry.watches[0];
@@ -187,6 +193,28 @@ ShellRoot {
 
     function volume() {
         watch().container.showTransientCapsule("\ueb75", 0.5);
+    }
+
+    function record() {
+        test.recording = { container: watch().container, changes: [], zone: [], slidOut: false,
+            lowestProgress: island.autoHideProgress };
+    }
+
+    function statesSince(from) {
+        return recording.changes.slice(from).map(change => change.state).join(" ");
+    }
+
+    // On screen, not sliding away: the popup of notification `id` with `summary`.
+    function popupIs(id, summary) {
+        const container = watch().container;
+        return container.openState === "notification" && container.notificationId === id
+            && container.notificationSummary === summary;
+    }
+
+    // As a left click on the volume display: what the capsule's click handler runs in state split.
+    function clickOsd(action) {
+        check(!watch().container.toggleNotificationExpansionIfNeeded(), "a click on the volume display expands nothing");
+        watch().container.handleConfiguredClickAction(action);
     }
 
     // Fires the auto-hide Timer early, as when the animation clock runs ahead of the wall clock.
@@ -1114,6 +1142,288 @@ ShellRoot {
             }],
             [400, () => checkFade()],
         ],
+        // A volume key over a popup: the volume display, then the same popup with what was left of its time.
+        "osd-over-popup": [
+            [300, () => {
+                record();
+                notify(6000);
+                test.notifiedAt = Date.now();
+            }],
+            [1000, () => {
+                volume();
+                test.volumeAt = Date.now();
+                check(watch().container.islandState === "split", "a volume key over a popup: the volume display at once");
+                check(watch().container.notificationId === 7 && watch().container.notificationSummary === "Hello",
+                    "the volume display over the popup: the popup's id and summary kept");
+            }],
+            [1500, () => {
+                check(popupIs(7, "Hello"), "the volume display ended: the same popup back");
+                check(statesSince(0) === "notification split notification",
+                    "popup, volume display, popup, nothing between: " + statesSince(0));
+            }],
+            [4400, () => check(popupIs(7, "Hello"), "the popup back: still up at +" + (Date.now() - test.notifiedAt) + " ms")],
+            [800, () => {
+                check(watch().container.islandState === "normal" && statesSince(0) === "notification split notification normal",
+                    "the popup back: gone by +" + (Date.now() - test.notifiedAt) + " ms, " + statesSince(0));
+                const changes = test.recording.changes;
+                const lasted = changes[3].at - changes[2].at;
+                const left = 6000 - (test.volumeAt - test.notifiedAt);
+                check(lasted >= left - 20 && lasted < left + 400,
+                    "the popup back: up for what was left of its 6000 ms, " + left + " ms, not " + lasted + " ms");
+                notify(0);
+                watch().container.showTransientCapsule(batteryState().statusIcon("charging"), -1);
+                check(popupIs(7, "Hello"), "a charging display over a popup: dropped, the popup stays");
+                island.removeNotification(7);
+                cover(true);
+            }],
+            [300, () => notify(0)],
+            [400, () => {
+                check(shown() && island.autoHideProgress === 1, "covered: the popup shows");
+                // As its timeout does.
+                watch().container.smartRestoreState();
+                check(watch().container.transientSlideOut, "covered, the popup ended: it slides away");
+                test.mark = test.recording.changes.length;
+                volume();
+                check(watch().container.islandState === "split" && !watch().container.transientSlideOut,
+                    "a volume key as the popup slides away: the volume display");
+            }],
+            [1800, () => {
+                check(watch().container.islandState === "normal" && statesSince(test.mark) === "split normal",
+                    "the volume display over a popup that slid away ended: nothing came back, " + statesSince(test.mark));
+                cover(false);
+            }],
+        ],
+        // Another popup, the held popup's removal, a panel or the clock ends the hold; each after a popup that came
+        // back after two volume keys.
+        "osd-over-popup-cancels": [
+            [300, () => {
+                record();
+                notify(0);
+                volume();
+                check(watch().container.islandState === "split", "a volume key over a popup: the volume display");
+            }],
+            [700, () => volume()],
+            [1000, () => check(watch().container.islandState === "split",
+                "a second volume key: the volume display lasts 1250 ms from it, up at 1700 ms from the first")],
+            [500, () => {
+                check(popupIs(7, "Hello") && statesSince(0) === "notification split notification",
+                    "the volume display over a popup ended: the popup back, " + statesSince(0));
+                volume();
+            }],
+            [100, () => {
+                notifyLonger(0);
+                check(popupIs(8, "Hello again"), "another popup during the volume display: shows at once");
+                test.mark = test.recording.changes.length;
+            }],
+            [1500, () => {
+                check(popupIs(8, "Hello again") && statesSince(test.mark) === "",
+                    "the other popup stays after the volume display's time: " + statesSince(test.mark));
+                island.removeNotification(8);
+                check(watch().container.islandState === "normal", "the other popup dismissed: the held one does not come back");
+                notify(0);
+                volume();
+                island.removeNotification(7);
+                check(watch().container.islandState === "split", "the held popup removed: the volume display stays");
+                test.mark = test.recording.changes.length;
+            }],
+            [1500, () => {
+                check(watch().container.islandState === "normal" && statesSince(test.mark) === "normal",
+                    "the volume display over a removed popup ended: at rest, nothing came back, " + statesSince(test.mark));
+                notify(0);
+                volume();
+                island.toggleControlCenterWindow();
+                check(watch().container.islandState === "control_center", "the control center during the volume display: opens");
+                test.mark = test.recording.changes.length;
+                island.toggleControlCenterWindow();
+            }],
+            [500, () => {
+                check(watch().container.islandState === "normal" && statesSince(test.mark) === "normal",
+                    "the control center closed: at rest, nothing came back, " + statesSince(test.mark));
+                notify(0);
+                volume();
+                island.showClockWindow();
+                check(watch().container.islandState === "normal", "the clock during the volume display: at rest");
+                volume();
+                test.mark = test.recording.changes.length;
+            }],
+            [1500, () => check(watch().container.islandState === "normal" && statesSince(test.mark) === "normal",
+                "a volume key from rest after the clock ended: nothing came back, " + statesSince(test.mark))],
+        ],
+        // A critical popup comes back and stays; a click, an update or a notification for the list during the display.
+        "osd-over-popup-critical": [
+            [300, () => {
+                record();
+                notifyCritical();
+                volume();
+                check(watch().container.islandState === "split", "a volume key over a critical popup: the volume display");
+            }],
+            [1500, () => check(popupIs(9, "Low tide"), "the volume display ended: the critical popup back")],
+            [3000, () => {
+                check(popupIs(9, "Low tide"), "the critical popup back: still up 3 s later");
+                volume();
+                check(island.userConfig.dynamicIslandPrimaryAction === "toggleControlCenter", "the default click action");
+                clickOsd(island.userConfig.dynamicIslandPrimaryAction);
+                check(watch().container.islandState === "control_center",
+                    "a click on the volume display over a held critical popup: the control center");
+                test.mark = test.recording.changes.length;
+                island.toggleControlCenterWindow();
+            }],
+            [500, () => {
+                check(watch().container.islandState === "normal" && statesSince(test.mark) === "normal",
+                    "the control center opened by the click closed: the critical popup does not come back, " + statesSince(test.mark));
+                check(historyHas(9), "the critical notification stays in the list");
+                notifyCritical();
+                volume();
+                clickOsd("restoreRestingCapsule");
+                check(popupIs(9, "Low tide"), "a click on the volume display, set to go back to rest: the critical popup back");
+            }],
+            [2500, () => {
+                check(popupIs(9, "Low tide"), "the critical popup back after the click: still up 2.5 s later");
+                island.removeNotification(9);
+                notify(0);
+                volume();
+                test.volumeAt = Date.now();
+                test.mark = test.recording.changes.length;
+            }],
+            [600, () => {
+                island.presentNotificationRecord({ id: 7, appName: "Test", summary: "Hello, updated", body: "", expireTimeoutMs: 0 }, "update");
+                check(watch().container.islandState === "split", "an update of the held popup: the volume display stays");
+            }],
+            [900, () => {
+                check(popupIs(7, "Hello, updated"), "the volume display ended: the held popup back with its update");
+                const lasted = test.recording.changes[test.mark].at - test.volumeAt;
+                check(lasted >= 1240 && lasted < 1550, "an update of the held popup: the volume display still lasts 1250 ms, " + lasted);
+                volume();
+                island.presentNotificationRecord({ id: 12, appName: "Test", summary: "Quiet", body: "" }, "history");
+                check(watch().container.islandState === "split", "a notification for the list during the volume display: the display stays");
+            }],
+            [1500, () => check(popupIs(7, "Hello, updated"), "the volume display ended: the held popup back after a notification for the list")],
+        ],
+        // An update of the held popup gives it its full time again, with the new content.
+        "osd-over-popup-update": [
+            [300, () => {
+                record();
+                notify(6000);
+            }],
+            [3000, () => {
+                volume();
+                island.presentNotificationRecord({ id: 7, appName: "Test", summary: "Hello, updated", body: "", expireTimeoutMs: 6000 }, "update");
+                check(watch().container.islandState === "split", "an update of the held popup: the volume display stays");
+            }],
+            [1500, () => {
+                check(popupIs(7, "Hello, updated") && statesSince(0) === "notification split notification",
+                    "the volume display ended: the held popup back with its update, " + statesSince(0));
+                test.volumeAt = test.recording.changes[2].at;
+            }],
+            // 3000 ms were left when the display came; its full 6000 ms from the return instead.
+            [4250, () => check(popupIs(7, "Hello, updated"),
+                "an update of the held popup: still up at return + " + (Date.now() - test.volumeAt) + " ms, past the 3000 ms left")],
+            [2100, () => check(watch().container.islandState === "normal" && statesSince(0) === "notification split notification normal",
+                "an update of the held popup: gone by return + " + (Date.now() - test.volumeAt) + " ms, " + statesSince(0))],
+        ],
+        // Mute and brightness displays hold the popup too.
+        "osd-over-popup-icons": [
+            [300, () => {
+                record();
+                notify(0);
+                watch().container.showTransientCapsule(batteryState().muteStatusIcon, -1);
+                check(watch().container.islandState === "split", "a mute key over a popup: the display");
+            }],
+            [1500, () => {
+                check(popupIs(7, "Hello") && statesSince(0) === "notification split notification",
+                    "the mute display ended: the same popup back, " + statesSince(0));
+                watch().container.showTransientCapsule(batteryState().brightnessStatusIcon(0.5), 0.5);
+                check(watch().container.islandState === "split", "a brightness key over a popup: the display");
+            }],
+            [1500, () => check(popupIs(7, "Hello") && statesSince(0) === "notification split notification split notification",
+                "the brightness display ended: the same popup back, " + statesSince(0))],
+        ],
+        // An expanded popup has no timer: it comes back expanded and stays.
+        "osd-over-popup-expanded": [
+            [300, () => {
+                record();
+                notify(2000);
+                toggleExpansion();
+                check(watch().container.notificationExpanded, "the popup expanded");
+            }],
+            [500, () => {
+                volume();
+                check(watch().container.islandState === "split", "a volume key over an expanded popup: the volume display");
+            }],
+            [1500, () => {
+                check(popupIs(7, "Hello") && watch().container.notificationExpanded,
+                    "the volume display ended: the same popup back, expanded");
+            }],
+            [4000, () => check(popupIs(7, "Hello") && watch().container.notificationExpanded && statesSince(0) === "notification split notification",
+                "the expanded popup back: still up and expanded 4 s later, well past its 2000 ms, " + statesSince(0))],
+        ],
+        // Always: popup, volume display and popup again keep the island in and the space reserved.
+        "osd-over-popup-always": [
+            [300, () => {
+                check(!shown(), "always: hidden at start");
+                notify(0);
+            }],
+            [400, () => {
+                check(island.autoHideProgress === 1 && island.exclusiveZoneTargetActive, "always, a popup: slid in, space reserved");
+                record();
+                volume();
+                check(watch().container.islandState === "split", "always, a volume key over a popup: the volume display");
+            }],
+            [1500, () => {
+                check(popupIs(7, "Hello"), "always, the volume display ended: the popup back");
+                check(!test.recording.slidOut, "always, popup, volume display, popup: never slid away");
+                check(test.recording.lowestProgress === 1,
+                    "always, popup, volume display, popup: slid in throughout, at least " + test.recording.lowestProgress);
+                check(island.exclusiveZoneTargetActive && test.recording.zone.every(active => active),
+                    "always, popup, volume display, popup: the space reserved throughout, " + test.recording.zone);
+                island.removeNotification(7);
+            }],
+            [500, () => check(!shown() && !island.exclusiveZoneTargetActive, "always, the popup dismissed: slid away, no space reserved")],
+        ],
+        // Not exposed, as under a fullscreen window: the popup back after the volume display takes its size and
+        // content at once, as the popup did.
+        "osd-over-popup-hidden": [
+            [300, () => {
+                record();
+                remap().exposed = false;
+                notify(0);
+                checkJump("not exposed, a popup");
+                check(capsule().opacity === 0, "not exposed, a popup: transparent");
+            }],
+            [100, () => {
+                volume();
+                check(watch().container.islandState === "split", "not exposed, a volume key over the popup: the volume display");
+                checkJump("not exposed, the volume display over the popup");
+                check(capsule().opacity === 0, "not exposed, the volume display over the popup: transparent");
+            }],
+            [200, () => {
+                // As its timeout does.
+                watch().container.smartRestoreState();
+                check(statesSince(0) === "notification split notification",
+                    "not exposed, popup, volume display, popup, nothing between: " + statesSince(0));
+                check(popupIs(7, "Hello"), "not exposed, the popup back: the same id and summary");
+                checkJump("not exposed, the popup back");
+                check(capsule().opacity === 0, "not exposed, the popup back: transparent");
+            }],
+            [100, () => {
+                checkJump("not exposed, the popup back 100 ms later");
+                check(capsule().opacity === 0, "not exposed, the popup back 100 ms later: still transparent");
+                volume();
+            }],
+            // The volume display's own timer this time.
+            [1500, () => {
+                check(popupIs(7, "Hello") && statesSince(0) === "notification split notification split notification",
+                    "not exposed, the volume display ended on its timer: the popup back, " + statesSince(0));
+                checkJump("not exposed, the popup back on the timer");
+                check(capsule().opacity === 0, "not exposed, the popup back on the timer: transparent");
+                startFade("exposed", () => remap().exposed = true);
+            }],
+            [400, () => {
+                checkFade();
+                check(capsuleAtTargetSize(), "exposed: the popup at its size");
+                island.removeNotification(7);
+            }],
+        ],
     })
 
     FileView {
@@ -1136,7 +1446,19 @@ ShellRoot {
             test.revealDuringSlideOut();
             test.volumeAfterSlideOut();
             test.checkMidSlide();
+            if (test.recording)
+                test.recording.lowestProgress = Math.min(test.recording.lowestProgress, autoHideProgress);
         }
+        onExclusiveZoneTargetActiveChanged: {
+            if (test.recording)
+                test.recording.zone.push(exclusiveZoneTargetActive);
+        }
+    }
+
+    Connections {
+        target: test.recording ? test.recording.container : null
+        function onIslandStateChanged() { test.recording.changes.push({ state: test.recording.container.islandState, at: Date.now() }); }
+        function onTransientSlideOutChanged() { test.recording.slidOut = test.recording.slidOut || test.recording.container.transientSlideOut; }
     }
 
     Connections {

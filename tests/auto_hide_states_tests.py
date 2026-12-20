@@ -52,6 +52,15 @@ CASES = [
     ("panels", {"islandAutoHideEnabled": True}, {}),
     # The Timer firing early: the popup and the volume display still last their time.
     ("wall-clock", {"islandAutoHideEnabled": False}, {}),
+    # A popup under the volume display comes back after it: timed, ended early, critical, in Always, not exposed.
+    ("osd-over-popup", {}, {"COVER_SOURCE": "1"}),
+    ("osd-over-popup-cancels", {}, {"COVER_SOURCE": "1"}),
+    ("osd-over-popup-critical", {"islandAutoHideEnabled": False}, {}),
+    ("osd-over-popup-update", {"islandAutoHideEnabled": False}, {}),
+    ("osd-over-popup-icons", {"islandAutoHideEnabled": False}, {}),
+    ("osd-over-popup-expanded", {"islandAutoHideEnabled": False}, {}),
+    ("osd-over-popup-always", {"islandAutoHideEnabled": True}, {}),
+    ("osd-over-popup-hidden", {"islandAutoHideEnabled": False}, {}),
 ]
 
 

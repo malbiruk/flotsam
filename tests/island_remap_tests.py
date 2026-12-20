@@ -515,6 +515,52 @@ def case_keyboard(s):
     s.check(re.search(r"wl_keyboard#\d+\.enter\(", s.log_since(mark)), "the control center did not get the keyboard")
 
 
+def case_osd_over_popup(s):
+    """A popup re-mapped over the fullscreen window, a volume key over it, then the same popup again: each shows and
+    stays shown for 1 s, 520, 248 and 520 px wide, and only the popup re-maps."""
+    s.start_quickshell({})
+    s.animate(True)
+    s.fullscreen(True)
+    s.check_hidden()
+    mark = s.log_size()
+    for what, request, width in (("popup", ("notify", "6000"), 520), ("volume display", ("volume",), 248),
+                                 ("popup again", None, 520)):
+        if request:
+            asked_mark = s.log_size()
+            s.ipc(*request)
+            start = s.asked_at(asked_mark)
+        else:
+            for _ in range(40):
+                back = re.search(r"REMAP_TEST (\d+) open split.*REMAP_TEST (\d+) open notification",
+                                 s.log_since(asked_mark), re.S)
+                if back:
+                    break
+                time.sleep(0.05)
+            else:
+                s.problems.append("the popup did not come back after the volume display")
+                return
+            start = int(back[2]) / 1000
+        seen, gaps, shot = None, 0, None
+        while (at := time.time() - start) < 1.0:
+            shot = s.shot()
+            if shown(shot, BACKGROUND):
+                seen = at if seen is None else seen
+            elif seen is not None:
+                gaps += 1
+        if seen is None:
+            s.problems.append(f"{what} not shown in 1 s")
+            return
+        s.check(not gaps, f"{what} gone again in {gaps} shots after it showed")
+        drawn = capsule(difference_rows(shot, BACKGROUND))[1]
+        s.check(abs(drawn - width) <= 0.04 * width, f"{what} {drawn} px wide, expected {width}")
+        s.notes.append(f"{what} +{seen * 1000:.0f} ms, {drawn} px wide")
+        if what == "popup":
+            s.check(s.log_since(mark).count("get_layer_surface(") == 1, "the popup was not re-mapped once")
+    s.check(s.log_since(mark).count("get_layer_surface(") == 1, "the volume display or the popup again re-mapped")
+    s.wait_rest()
+    s.check(s.shot() == BACKGROUND, "something is drawn over the fullscreen window after the popup")
+
+
 def case_always(s):
     """Always, the island made under the fullscreen window and hidden: each display re-maps."""
     s.fullscreen(True)
@@ -545,6 +591,7 @@ CASES = [
     ("five-in-a-row", case_five_in_a_row),
     ("race", case_race),
     ("keyboard", case_keyboard),
+    ("osd-over-popup", case_osd_over_popup),
     ("always", case_always),
     ("above-fullscreen", case_above_fullscreen),
 ]

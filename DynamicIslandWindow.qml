@@ -438,7 +438,8 @@ PanelWindow {
     readonly property bool exclusiveZoneTargetActive: !smartAutoHide
         && ((!autoHideEnabled && autoHideTargetVisible)
             || (autoHideRevealSource === "edge" && autoHideTargetVisible)
-            || (islandContainer.notificationLayerVisible && !islandContainer.transientSlideOut))
+            || (islandContainer.notificationLayerVisible && !islandContainer.transientSlideOut)
+            || islandContainer.heldPopup === "shown")
     onSmartAutoHideChanged: autoHideRevealSource = "none"
     property real exclusiveZoneProgress: exclusiveZoneTargetActive ? 1 : 0
     readonly property real autoHideRevealWidth: autoHideEnabled ? Math.min(root.width, 2 * Math.max(userConfig.islandWidth + 120, 240)) : 0
@@ -1276,6 +1277,10 @@ PanelWindow {
         property bool notificationTimeoutPaused: false
         property int notificationTimeoutRemaining: 0
         property real autoHideTimerStartedAt: 0
+        // A popup under the volume or brightness display: "shown" until it comes back, with what was
+        // left of its time (-1: its full timeout). Its content stays in the notification properties.
+        property string heldPopup: ""
+        property int heldPopupRemainingMs: -1
 
         onNotificationPopupHoveredChanged: {
             if (notificationPopupHovered) {
@@ -1692,6 +1697,8 @@ PanelWindow {
             if (root.autoHideProgress >= 1 && (overlayRemap.remapping || !overlayRemap.exposed && !onOverlay))
                 mainCapsule.appear = 0;
             islandState = nextState;
+            if (nextState !== "split")
+                heldPopup = "";
             if (appearingFromHidden)
                 cutMorph();
             noteDrawnBeyondRest();
@@ -1801,16 +1808,22 @@ PanelWindow {
             }
         }
 
+        function isOsdIcon(icon, progress) {
+            return icon === systemState.volumeStatusIcon || icon === systemState.muteStatusIcon
+                || icon === systemState.brightnessStatusIcon(progress);
+        }
+
         function showTransientCapsule(icon, progress, customText) {
             if (progress === undefined)    progress = -1.0;
             if (customText === undefined)  customText = "";
 
             // Volume/mute/brightness OSDs may reveal an auto-hidden island; other transients stay suppressed.
-            if (root.autoHideSuppressesTransientReveal
-                    && icon !== systemState.volumeStatusIcon
-                    && icon !== systemState.muteStatusIcon
-                    && icon !== systemState.brightnessStatusIcon(progress)) return;
-            if (blocksTransientSplit) return;
+            if (root.autoHideSuppressesTransientReveal && !isOsdIcon(icon, progress)) return;
+            if (userPanelOpen) return;
+            if (openState === "notification") {
+                if (!isOsdIcon(icon, progress)) return;
+                holdPopupOnScreen();
+            }
 
             const nextProgress = progress >= 0 ? progress : -1.0;
             const animateProgress = islandState === "split" && osdProgress >= 0 && nextProgress >= 0;
@@ -1821,6 +1834,28 @@ PanelWindow {
             dictationMode = false;
             enterState("split");
             restartAutoHideTimer();
+        }
+
+        // Before enterState and any timer call: they change the timer and the hover pause read here.
+        function holdPopupOnScreen() {
+            heldPopup = "shown";
+            heldPopupRemainingMs = autoHideTimer.running
+                ? Math.max(0, autoHideTimer.interval - (Date.now() - autoHideTimerStartedAt))
+                : notificationTimeoutPaused ? notificationTimeoutRemaining : -1;
+        }
+
+        // Straight to enterState, not through restoreRestingCapsule: that clears the popup's content
+        // and the final-size latch, and would show the resting island for a frame.
+        function returnHeldPopup() {
+            const remaining = heldPopupRemainingMs;
+            stopAutoHideTimer();
+            enterState("notification");
+            if (notificationExpanded)
+                return;
+            if (remaining < 0)
+                startNotificationTimeout();
+            else
+                restartAutoHideTimer(Math.max(remaining, notificationResumeMinimumMs));
         }
 
         // No auto-hide timer, and not through showTransientCapsule, whose reveal filter would
@@ -1944,6 +1979,10 @@ PanelWindow {
                 setNotificationPopupContent(record);
                 if (!notificationExpanded)
                     startNotificationTimeout();
+            } else if (heldPopup !== "" && notificationId === record.id) {
+                // Its full time when it comes back; the timer is the display's own.
+                setNotificationPopupContent(record);
+                heldPopupRemainingMs = -1;
             }
         }
 
@@ -2022,6 +2061,8 @@ PanelWindow {
             }
             if (islandState === "notification" && notificationId === notifId)
                 smartRestoreState();
+            else if (heldPopup !== "" && notificationId === notifId)
+                heldPopup = "";
         }
 
         function toggleNotificationExpansionIfNeeded() {
@@ -2051,6 +2092,7 @@ PanelWindow {
             if (!overlayRemap.exposed)
                 mainCapsule.appear = 1;
             islandState = "normal";
+            heldPopup = "";
             noteDrawnBeyondRest();
             clearTransientCapsule();
             stopAutoHideTimer();
@@ -2068,6 +2110,10 @@ PanelWindow {
             if (root.dictationState !== "idle"
                     || (root.shellRootController && root.shellRootController.dictationResult)) {
                 showDictationCapsule(true);
+                return;
+            }
+            if (heldPopup !== "") {
+                returnHeldPopup();
                 return;
             }
             if (islandState !== "normal" && root.transientCanSlideOut(byClick))
