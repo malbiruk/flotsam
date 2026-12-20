@@ -747,6 +747,14 @@ PanelWindow {
             setConnectivityDetailVisible("power", true);
     }
 
+    // A critical notification that arrived while the battery popup was open shows as it closes. Not the
+    // control center's, which closes with it. powerDetailStandalone stays true until the close animation ends.
+    onPowerConnectivityDetailOpenChanged: {
+        if (!powerConnectivityDetailOpen && powerDetailStandalone && islandContainer.islandState === "normal"
+                && islandContainer.heldPopup !== "")
+            islandContainer.returnHeldPopup();
+    }
+
     function closeConnectivityOverlays() {
         if (controlCenterLoader.item && controlCenterLoader.item.closeConnectivityPanels)
             controlCenterLoader.item.closeConnectivityPanels();
@@ -774,6 +782,8 @@ PanelWindow {
 
     function clearNotificationHistory() {
         islandContainer.notificationHistoryModel.clear();
+        // Also the held popup, which no daemon dismissal reaches.
+        islandContainer.heldPopup = "";
     }
 
     // The daemon lives in shell.qml (shellRootController); it owns the Notification objects.
@@ -800,6 +810,23 @@ PanelWindow {
             && shellRootController.notificationIsResident(details.id));
         if (dismissAfter && !invoked && !resident)
             root.dismissNotification(details.id);
+        root.dropHeldPopupEverywhere(details.id);
+    }
+
+    // Opened or read on one screen, it does not pop up on another as a panel there closes.
+    function dropHeldPopupEverywhere(id) {
+        if (shellRootController && shellRootController.forEachWindow)
+            shellRootController.forEachWindow((window) => {
+                if (window.dropHeldPopup)
+                    window.dropHeldPopup(id);
+            });
+        else
+            dropHeldPopup(id);
+    }
+
+    function dropHeldPopup(id) {
+        if (islandContainer.notificationId === id)
+            islandContainer.heldPopup = "";
     }
 
     function showClockWindow() {
@@ -1277,11 +1304,13 @@ PanelWindow {
         property bool notificationTimeoutPaused: false
         property int notificationTimeoutRemaining: 0
         property real autoHideTimerStartedAt: 0
-        // A popup under the volume or brightness display or the dictation capsule ("shown"), or one that
-        // arrived during dictation ("waiting"), until it comes back, with what was left of its time (-1:
-        // its full timeout). Its content stays in the notification properties.
+        // A popup under the volume or brightness display, the dictation capsule or, critical, a panel
+        // ("shown"), or one that arrived during dictation or, critical, behind a panel or the battery
+        // popup ("waiting"), until it comes back, with what was left of its time (-1: its full
+        // timeout). Its content stays in the notification properties.
         property string heldPopup: ""
         property int heldPopupRemainingMs: -1
+        readonly property bool heldCritical: heldPopup !== "" && notificationUrgency === 2
 
         onNotificationPopupHoveredChanged: {
             if (notificationPopupHovered) {
@@ -1372,8 +1401,9 @@ PanelWindow {
             && islandState === "normal"
         readonly property real privacyBubblesOffset: (cameraBubble.mounted ? privacyBubbleStep : 0) + (micBubble.mounted ? privacyBubbleStep : 0)
         readonly property bool fileShelfCanAutoOpen: islandState === "normal"
-        readonly property bool userPanelOpen: ["expanded", "control_center", "notification_center", "file_shelf",
-            "clipboard", "weather", "calendar", "glance", "privacy_hud"].indexOf(openState) !== -1
+        readonly property var userPanels: ["expanded", "control_center", "notification_center", "file_shelf",
+            "clipboard", "weather", "calendar", "glance", "privacy_hud"]
+        readonly property bool userPanelOpen: userPanels.indexOf(openState) !== -1
         readonly property bool splitShowsDictation: islandState === "split" && dictationMode
         readonly property bool splitShowsProgress: islandState === "split" && !dictationMode && osdProgress >= 0
         readonly property bool splitShowsText: islandState === "split" && !dictationMode && osdProgress < 0 && osdCustomText !== ""
@@ -1485,7 +1515,10 @@ PanelWindow {
                 }
 
                 if (islandContainer.islandState !== "normal") {
-                    islandContainer.smartRestoreState();
+                    if (islandContainer.islandState === "notification")
+                        islandContainer.closeNotificationPopup();
+                    else
+                        islandContainer.smartRestoreState();
                     event.accepted = true;
                     return;
                 }
@@ -1606,9 +1639,16 @@ PanelWindow {
         }
 
         function clearTransientCapsule() {
+            // A critical popup on screen waits behind the panel opening over it. Anything else that
+            // replaces it drops the hold in enterState.
+            if (openState === "notification" && notificationUrgency === 2)
+                holdPopupOnScreen();
             setOsdProgress(-1.0, false);
             osdCustomText = "";
             dictationMode = false;
+            // Its text for when it comes back.
+            if (heldCritical)
+                return;
             notificationAppName = "";
             notificationSummary = "";
             notificationBody = "";
@@ -1697,7 +1737,10 @@ PanelWindow {
             if (root.autoHideProgress >= 1 && (overlayRemap.remapping || !overlayRemap.exposed && !onOverlay))
                 mainCapsule.appear = 0;
             islandState = nextState;
-            if (nextState !== "split")
+            // A critical one waits through panel after panel. The notification list shows it instead.
+            const keepCritical = heldCritical && nextState !== "notification_center"
+                && userPanels.indexOf(nextState) !== -1;
+            if (nextState !== "split" && !keepCritical)
                 heldPopup = "";
             if (appearingFromHidden)
                 cutMorph();
@@ -1915,18 +1958,20 @@ PanelWindow {
             // (negative ids) is still there when the popup is blocked.
             if (!record.transient)
                 addNotificationToHistory(record);
-            if (popupBlocked)
+            if (popupBlocked) {
+                // A critical one shows once the panel or the battery popup in front of it closes. Not
+                // behind the notification list, which shows it.
+                if (mode === "popup" && record.urgency === 2 && openState !== "notification_center")
+                    holdArrivedPopup(record);
                 return false;
+            }
             // Not over dictation: it shows once dictation ends, the last of several. Not through
             // clearTransientCapsule, which would end dictationMode.
             if (openState === "split" && root.dictationShowing) {
                 // A held critical popup keeps the slot against a lesser arrival.
                 if (heldPopup !== "" && notificationUrgency === 2 && record.urgency !== 2)
                     return false;
-                setNotificationPopupContent(record);
-                notificationExpanded = false;
-                heldPopup = "waiting";
-                heldPopupRemainingMs = -1;
+                holdArrivedPopup(record);
                 return false;
             }
 
@@ -1936,6 +1981,14 @@ PanelWindow {
             enterState("notification");
             startNotificationTimeout();
             return true;
+        }
+
+        // The newest of several takes the slot.
+        function holdArrivedPopup(record) {
+            setNotificationPopupContent(record);
+            notificationExpanded = false;
+            heldPopup = "waiting";
+            heldPopupRemainingMs = -1;
         }
 
         // How long the popup stays: never for critical urgency, the app's expire_timeout when it
@@ -1997,6 +2050,9 @@ PanelWindow {
                 // Its full time when it comes back; the timer is the display's own.
                 setNotificationPopupContent(record);
                 heldPopupRemainingMs = -1;
+                // Behind a panel or the battery popup only a critical one waits, as when another panel opens.
+                if (!heldCritical && (userPanelOpen || root.powerDetailStandalone && root.powerConnectivityDetailOpen))
+                    heldPopup = "";
             }
         }
 
@@ -2105,8 +2161,9 @@ PanelWindow {
             appearingFromHidden = false;
             if (!overlayRemap.exposed)
                 mainCapsule.appear = 1;
-            islandState = "normal";
+            // Before the state: a battery popup closing with the control center would return it.
             heldPopup = "";
+            islandState = "normal";
             noteDrawnBeyondRest();
             clearTransientCapsule();
             stopAutoHideTimer();
@@ -2139,6 +2196,12 @@ PanelWindow {
                 startTransientSlideOut();
             else
                 restoreRestingCapsule();
+        }
+
+        // Escape: closed by the user here, it does not pop up on another screen later.
+        function closeNotificationPopup() {
+            root.dropHeldPopupEverywhere(notificationId);
+            smartRestoreState();
         }
 
         function showExpandedPlayer(autoOpened) {
@@ -2632,6 +2695,7 @@ PanelWindow {
                         // Opening is the Open pill's job, expanding the chevron's.
                         if (root.shellRootController && root.shellRootController.setNotificationUnread)
                             root.shellRootController.setNotificationUnread(islandContainer.notificationId, false);
+                        root.dropHeldPopupEverywhere(islandContainer.notificationId);
                         islandContainer.smartRestoreState();
                         return;
                     }
@@ -2907,12 +2971,14 @@ PanelWindow {
                                 root.dismissNotification(details.id);
                             else if (actionKey === "default")
                                 root.activateNotification(details, false);
-                            else
+                            else {
                                 root.invokeNotificationAction(details.id, actionKey);
+                                root.dropHeldPopupEverywhere(details.id);
+                            }
                             if (islandContainer.islandState === "notification")
                                 islandContainer.smartRestoreState();
                         }
-                        onCloseRequested: islandContainer.smartRestoreState()
+                        onCloseRequested: islandContainer.closeNotificationPopup()
                         onDismissRequested: {
                             root.dismissNotification(islandContainer.notificationId);
                             if (islandContainer.islandState === "notification")

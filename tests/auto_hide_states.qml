@@ -134,6 +134,20 @@ ShellRoot {
         return find(watch().container);
     }
 
+    // The control center's layer, while it is loaded.
+    function controlCenter() {
+        const find = item => item.toggleConnectivityOverlay !== undefined ? item
+            : Array.from(item.children).reduce((found, child) => found || find(child), null);
+        return find(watch().container);
+    }
+
+    // The popup's layer in `container`, while the popup shows.
+    function popupLayer(container) {
+        const find = item => item.expansionToggleRequested !== undefined ? item
+            : Array.from(item.children).reduce((found, child) => found || find(child), null);
+        return find(container);
+    }
+
     // The island's player state, whose track the music title comes from.
     function media() {
         const find = item => item.restingText !== undefined ? item
@@ -184,6 +198,34 @@ ShellRoot {
     // Critical urgency: a red outline, no timeout.
     function notifyCritical() {
         return island.presentNotificationRecord({ id: 9, appName: "Test", summary: "Low tide", body: "", urgency: 2 }, "popup");
+    }
+
+    // Critical, with an app name and a body for checkUrgentBack.
+    function urgentRecord(id, summary) {
+        return { id: id, appName: "Harbor", summary: summary, body: "Boats stay in", urgency: 2 };
+    }
+
+    function notifyUrgent(id, summary) {
+        return island.presentNotificationRecord(urgentRecord(id, summary), "popup");
+    }
+
+    // On screen: the critical popup of notifyUrgent(id, summary), with all its text, and no timer to end it.
+    function checkUrgentBack(what, id, summary, container) {
+        if (container === undefined)
+            container = watch().container;
+        check(container.openState === "notification" && container.notificationId === id
+            && container.notificationSummary === summary, what + ": the critical popup " + id + " shows, state "
+            + container.openState + ", id " + container.notificationId + ", summary " + container.notificationSummary);
+        check(container.notificationAppName === "Harbor" && container.notificationBody === "Boats stay in",
+            what + ": with its app name and body, " + container.notificationAppName + " / " + container.notificationBody);
+        check(!findAutoHideTimer(container).running, what + ": no auto-hide timer running");
+    }
+
+    // After a close, with test.mark set before it: at rest, nothing came up.
+    function checkNothingAfter(what) {
+        const states = statesSince(test.mark);
+        check(watch().container.islandState === "normal" && (states === "" || states === "normal"),
+            what + ": nothing after it closes, " + states);
     }
 
     // As a click on the notification.
@@ -255,7 +297,7 @@ ShellRoot {
         watch().container.handleConfiguredClickAction(action);
     }
 
-    function findAutoHideTimer() {
+    function findAutoHideTimer(container) {
         const find = item => {
             for (const timer of item.resources)
                 if (timer.objectName === "autoHideTimer")
@@ -267,7 +309,7 @@ ShellRoot {
             }
             return null;
         };
-        return find(watch().container);
+        return find(container || watch().container);
     }
 
     // Fires the auto-hide Timer early, as when the animation clock runs ahead of the wall clock.
@@ -1076,6 +1118,8 @@ ShellRoot {
             checkNoPopup(state, state);
         }]).concat([
             [150, () => {
+                // Else the critical one, held behind the panels from the file shelf on, shows as the HUD closes.
+                island.removeNotification(9);
                 island.togglePrivacyHudWindow();
                 check(watch().container.transientSlideOut, "the privacy HUD closed: it slides away");
                 check(notify(0), "a panel sliding away: presenting the notification reports a popup");
@@ -1133,7 +1177,7 @@ ShellRoot {
                 island.toggleControlCenterWindow();
             }],
             [500, () => {
-                check(watch().container.islandState === "normal", "the control center closed");
+                check(popupIs(9, "Low tide"), "the control center closed: the critical notification that came behind it shows");
                 check(island.shellRootController.unread.indexOf(9) !== -1, "a row that arrived behind the control center stays unread");
             }],
         ]),
@@ -1311,8 +1355,8 @@ ShellRoot {
                 island.toggleControlCenterWindow();
             }],
             [500, () => {
-                check(watch().container.islandState === "normal" && statesSince(test.mark) === "normal",
-                    "the control center opened by the click closed: the critical popup does not come back, " + statesSince(test.mark));
+                check(popupIs(9, "Low tide") && statesSince(test.mark) === "notification" && !findAutoHideTimer().running,
+                    "the control center opened by the click closed: the critical popup back, no timer, " + statesSince(test.mark));
                 check(historyHas(9), "the critical notification stays in the list");
                 notifyCritical();
                 volume();
@@ -1779,6 +1823,356 @@ ShellRoot {
                 island.removeNotification(7);
             }],
         ],
+        // A critical notification behind a panel shows as the panel closes and stays: the newest of two, also when a
+        // normal one arrives after it. A normal one alone shows nothing after.
+        "critical-behind-panel": [
+            [300, () => {
+                record();
+                island.toggleControlCenterWindow();
+                check(notifyUrgent(9, "Low tide") === false, "a critical notification behind the control center reports no popup");
+                const container = watch().container;
+                check(container.islandState === "control_center" && !container.notificationLayerVisible,
+                    "a critical notification behind the control center: the control center stays, no popup");
+                check(historyHas(9), "a critical notification behind the control center: in the list");
+            }],
+            [300, () => {
+                test.mark = test.recording.changes.length;
+                island.toggleControlCenterWindow();
+                checkUrgentBack("the control center closed", 9, "Low tide");
+                check(statesSince(test.mark) === "notification",
+                    "the control center closed: straight to the popup, " + statesSince(test.mark));
+            }],
+            [3000, () => {
+                checkUrgentBack("3 s after the control center closed", 9, "Low tide");
+                island.removeNotification(9);
+                island.toggleControlCenterWindow();
+                notifyUrgent(9, "Low tide");
+                notifyUrgent(10, "High tide");
+                island.toggleControlCenterWindow();
+                checkUrgentBack("two critical notifications behind the control center", 10, "High tide");
+                test.mark = test.recording.changes.length;
+                island.removeNotification(10);
+                checkNothingAfter("the newest of two dismissed, the older one");
+                island.toggleControlCenterWindow();
+                notifyUrgent(9, "Low tide");
+                check(notify(0) === false, "a normal notification behind the control center after a critical one reports no popup");
+                island.toggleControlCenterWindow();
+                checkUrgentBack("a critical, then a normal notification behind the control center", 9, "Low tide");
+                island.removeNotification(9);
+                island.toggleControlCenterWindow();
+                check(notify(0) === false, "a normal notification behind the control center reports no popup");
+                test.mark = test.recording.changes.length;
+                island.toggleControlCenterWindow();
+                checkNothingAfter("a normal notification behind the control center");
+            }],
+            [500, () => checkNothingAfter("a normal notification behind the control center, 500 ms later")],
+        ],
+        // Panel to panel, and a show request for the open panel, keep the critical one with its text; it shows as the
+        // last panel closes, also by its close request.
+        "critical-behind-panel-switch": [
+            [300, () => {
+                record();
+                island.toggleWeatherWindow();
+                check(notifyUrgent(9, "Low tide") === false, "a critical notification behind the weather reports no popup");
+                island.toggleCalendarWindow();
+                const container = watch().container;
+                check(container.islandState === "calendar" && !container.notificationLayerVisible,
+                    "the calendar opens over the weather: no popup");
+                test.mark = test.recording.changes.length;
+            }],
+            [300, () => {
+                island.toggleCalendarWindow();
+                checkUrgentBack("the weather, then the calendar, closed", 9, "Low tide");
+                check(statesSince(test.mark) === "notification", "the calendar closed: straight to the popup, " + statesSince(test.mark));
+                island.removeNotification(9);
+                island.toggleWeatherWindow();
+                notifyUrgent(9, "Low tide");
+                island.showWeatherWindow();
+                check(watch().container.islandState === "weather", "the weather shown again: it stays");
+            }],
+            [300, () => {
+                island.closeWeatherWindow();
+                checkUrgentBack("the weather, shown again, closed by its close request", 9, "Low tide");
+            }],
+        ],
+        // Always: the critical one shows where the panel would slide away, closed by a click outside, Escape or the
+        // close request.
+        "critical-behind-panel-closes": [
+            [300, () => {
+                check(!shown(), "always: hidden at start");
+                record();
+                island.toggleControlCenterWindow();
+                notifyUrgent(9, "Low tide");
+            }],
+            [400, () => {
+                check(shown(), "always: the control center shows");
+                island.dismissOutsideClickPanel();
+                checkUrgentBack("always, a click outside the control center", 9, "Low tide");
+                check(shown() && !watch().container.transientSlideOut, "always, a click outside the control center: it does not slide away");
+                island.removeNotification(9);
+            }],
+            [1000, () => {
+                check(!shown(), "always, the popup dismissed: slid away");
+                island.toggleGlanceWindow();
+                notifyUrgent(9, "Low tide");
+            }],
+            [400, () => {
+                // As Escape does.
+                watch().container.smartRestoreState();
+                checkUrgentBack("always, Escape on the glance", 9, "Low tide");
+                island.removeNotification(9);
+            }],
+            [1000, () => {
+                island.toggleClipboardWindow();
+                notifyUrgent(9, "Low tide");
+            }],
+            [400, () => {
+                island.closeClipboardWindow();
+                checkUrgentBack("always, the clipboard's close request", 9, "Low tide");
+            }],
+        ],
+        // Dismissed, closed by its app, opened from the list, the clock, the notification list itself, clear all, an
+        // update to normal urgency: the critical one does not show after the panel. After one that does.
+        "critical-behind-panel-cancels": [
+            [300, () => {
+                record();
+                island.toggleControlCenterWindow();
+                notifyUrgent(9, "Low tide");
+                island.toggleControlCenterWindow();
+                checkUrgentBack("the control center closed", 9, "Low tide");
+                island.removeNotification(9);
+                island.toggleControlCenterWindow();
+                notifyUrgent(9, "Low tide");
+                island.dismissNotification(9);
+                check(!historyHas(9), "dismissed from the list during the control center: gone from the list");
+                test.mark = test.recording.changes.length;
+                island.toggleControlCenterWindow();
+                checkNothingAfter("dismissed from the list during the control center");
+                island.toggleControlCenterWindow();
+                notifyUrgent(9, "Low tide");
+                island.removeNotification(9);
+                test.mark = test.recording.changes.length;
+                island.toggleControlCenterWindow();
+                checkNothingAfter("closed by its app during the control center");
+                // As shell.qml for a resident notification, which opening leaves in place.
+                island.shellRootController = { notificationIsResident: id => true };
+                island.toggleControlCenterWindow();
+                notifyUrgent(9, "Low tide");
+                island.activateNotification({ id: 9 }, true);
+                check(historyHas(9), "a resident notification opened from the list: still in the list");
+                test.mark = test.recording.changes.length;
+                island.toggleControlCenterWindow();
+                checkNothingAfter("opened from the list during the control center");
+                island.removeNotification(9);
+                island.toggleControlCenterWindow();
+                notifyUrgent(9, "Low tide");
+                island.showClockWindow();
+                check(watch().container.islandState === "normal", "the clock during the control center: at rest");
+                test.mark = test.recording.changes.length;
+            }],
+            [500, () => {
+                checkNothingAfter("the clock during the control center");
+                island.toggleControlCenterWindow();
+                test.mark = test.recording.changes.length;
+                island.toggleControlCenterWindow();
+                checkNothingAfter("the clock during the control center, then the control center again");
+                island.toggleNotificationCenterWindow();
+                check(notifyUrgent(10, "High tide") === false, "a critical notification in the open notification list reports no popup");
+                test.mark = test.recording.changes.length;
+                island.toggleNotificationCenterWindow();
+                checkNothingAfter("a critical notification in the open notification list");
+                island.toggleControlCenterWindow();
+                check(island.presentNotificationRecord({ id: -5, appName: "Flotsam", summary: "Lock failed", body: "", urgency: 2 }, "popup") === false,
+                    "an urgent flotsam notice behind the control center reports no popup");
+                island.clearNotificationHistory();
+                test.mark = test.recording.changes.length;
+                island.toggleControlCenterWindow();
+                checkNothingAfter("an urgent flotsam notice behind the control center, then clear all");
+                island.toggleControlCenterWindow();
+                notifyUrgent(9, "Low tide");
+                island.presentNotificationRecord(Object.assign(urgentRecord(9, "Low tide"), { urgency: 1 }), "update");
+                test.mark = test.recording.changes.length;
+                island.toggleControlCenterWindow();
+                checkNothingAfter("updated to normal urgency during the control center");
+            }],
+            [500, () => checkNothingAfter("500 ms later")],
+        ],
+        // A critical popup on screen waits behind a panel opened over it and shows again as the panel closes. A
+        // normal popup ends, and so does a critical one under the notification list, which shows it.
+        "critical-behind-panel-onscreen": [
+            [300, () => {
+                record();
+                check(notifyUrgent(9, "Low tide") === true, "a critical notification at rest reports a popup");
+                island.toggleControlCenterWindow();
+                const container = watch().container;
+                check(container.islandState === "control_center" && !container.notificationLayerVisible,
+                    "the control center over a critical popup: the control center, no popup");
+                test.mark = test.recording.changes.length;
+            }],
+            [300, () => {
+                island.toggleControlCenterWindow();
+                checkUrgentBack("the control center opened over a critical popup, closed", 9, "Low tide");
+                check(statesSince(test.mark) === "notification", "the control center closed: straight to the popup, " + statesSince(test.mark));
+            }],
+            [2000, () => {
+                checkUrgentBack("2 s after the control center closed", 9, "Low tide");
+                island.removeNotification(9);
+                notify(0);
+                island.toggleControlCenterWindow();
+                test.mark = test.recording.changes.length;
+                island.toggleControlCenterWindow();
+                checkNothingAfter("the control center opened over a normal popup");
+                notifyUrgent(9, "Low tide");
+                island.toggleNotificationCenterWindow();
+                test.mark = test.recording.changes.length;
+                island.toggleNotificationCenterWindow();
+                checkNothingAfter("the notification list opened over a critical popup");
+            }],
+            [500, () => checkNothingAfter("500 ms later")],
+        ],
+        // A critical popup under the volume display, then a panel: it shows with its text as the panel closes.
+        "critical-behind-panel-osd": [
+            [300, () => {
+                record();
+                notifyUrgent(9, "Low tide");
+                volume();
+                check(watch().container.islandState === "split", "a volume key over a critical popup: the volume display");
+                island.toggleControlCenterWindow();
+                check(watch().container.islandState === "control_center", "the control center during the volume display: opens");
+                test.mark = test.recording.changes.length;
+            }],
+            [1500, () => {
+                check(watch().container.islandState === "control_center", "the control center stays past the volume display's time");
+                island.toggleControlCenterWindow();
+                checkUrgentBack("a critical popup, the volume display, the control center, closed", 9, "Low tide");
+                check(statesSince(test.mark) === "notification", "the control center closed: straight to the popup, " + statesSince(test.mark));
+            }],
+            [2000, () => checkUrgentBack("2 s after the control center closed", 9, "Low tide")],
+        ],
+        // During dictation: a critical one that waited for dictation and then a panel, or one behind a panel opened
+        // during dictation. Dictation first, the critical popup after it.
+        "critical-behind-panel-dictation": [
+            [300, () => {
+                island.shellRootController = dictation;
+                record();
+                startDictation();
+                check(notifyUrgent(9, "Low tide") === false, "a critical notification during dictation reports no popup");
+                island.toggleControlCenterWindow();
+                check(watch().container.islandState === "control_center", "the control center during dictation: opens");
+            }],
+            [300, () => {
+                island.toggleControlCenterWindow();
+                check(dictationShows(), "the control center closed during dictation: the dictation capsule");
+                endDictation();
+                checkUrgentBack("dictation ended after the control center", 9, "Low tide");
+                island.removeNotification(9);
+                startDictation();
+                island.toggleControlCenterWindow();
+                check(notifyUrgent(10, "High tide") === false,
+                    "a critical notification behind the control center during dictation reports no popup");
+            }],
+            [300, () => {
+                island.toggleControlCenterWindow();
+                check(dictationShows(), "the control center closed during dictation: the dictation capsule, not the popup");
+                endDictation();
+                checkUrgentBack("dictation ended", 10, "High tide");
+            }],
+        ],
+        // The battery popup under the resting island: a critical one shows as it closes, a normal one does not; through a
+        // volume display it shows once. The control center's battery popup, closed with it by the clock, returns nothing.
+        "critical-behind-panel-battery": [
+            [300, () => {
+                record();
+                island.toggleStandalonePowerDetail();
+            }],
+            [500, () => {
+                check(island.powerDetailStandalone && island.powerConnectivityDetailOpen, "the battery popup opens");
+                check(notifyUrgent(9, "Low tide") === false, "a critical notification behind the battery popup reports no popup");
+                check(watch().container.islandState === "normal" && island.powerConnectivityDetailOpen,
+                    "a critical notification behind the battery popup: at rest, the battery popup stays");
+                island.dismissOutsideClickPanel();
+                check(!island.powerConnectivityDetailOpen, "a click outside the battery popup: it closes");
+                checkUrgentBack("the battery popup closed", 9, "Low tide");
+                island.removeNotification(9);
+            }],
+            [500, () => island.toggleStandalonePowerDetail()],
+            [500, () => {
+                check(island.powerConnectivityDetailOpen, "the battery popup opens again");
+                check(notify(0) === false, "a normal notification behind the battery popup reports no popup");
+                test.mark = test.recording.changes.length;
+                island.toggleStandalonePowerDetail();
+                check(!island.powerConnectivityDetailOpen, "the battery popup toggled closed");
+            }],
+            [500, () => {
+                checkNothingAfter("a normal notification behind the battery popup");
+                island.toggleStandalonePowerDetail();
+            }],
+            [500, () => {
+                check(island.powerConnectivityDetailOpen, "the battery popup opens a third time");
+                notifyUrgent(9, "Low tide");
+                test.mark = test.recording.changes.length;
+                volume();
+                check(watch().container.islandState === "split" && !island.powerConnectivityDetailOpen,
+                    "a volume key over the battery popup with a critical notification behind it: the volume display, the battery popup closed");
+            }],
+            [1500, () => {
+                checkUrgentBack("the volume display over the battery popup ended", 9, "Low tide");
+                check(statesSince(test.mark) === "split notification",
+                    "the volume display over the battery popup ended: the critical popup once, " + statesSince(test.mark));
+                island.removeNotification(9);
+                island.toggleControlCenterWindow();
+                // As a click on the control center's battery section.
+                controlCenter().toggleConnectivityOverlay("power");
+                check(island.powerConnectivityDetailOpen && !island.powerDetailStandalone, "the control center's battery popup opens");
+                check(notifyUrgent(9, "Low tide") === false, "a critical notification behind the control center's battery popup reports no popup");
+                test.mark = test.recording.changes.length;
+                island.showClockWindow();
+                checkNothingAfter("the clock over the control center's battery popup");
+                island.removeNotification(9);
+                checkNothingAfter("the clock over the control center's battery popup, then closed by its app");
+            }],
+            [500, () => checkNothingAfter("the clock over the control center's battery popup, 500 ms later")],
+        ],
+        // Two islands, the control center open on the first: the other shows the critical popup. Opened, closed by Escape
+        // or acted on there, it does not show on the first as its control center closes.
+        "critical-behind-panel-screens": [
+            [300, () => {
+                secondIsland.active = true;
+                const other = secondIsland.item;
+                check(other && Registry.watches.length === 2, "a second island");
+                // As shell.qml: every island gets each notification.
+                const windows = { forEachWindow: callback => [island, other].forEach(callback), notificationIsResident: id => true };
+                island.shellRootController = windows;
+                other.shellRootController = windows;
+                record();
+                island.toggleControlCenterWindow();
+            }],
+            [300, () => {
+                const other = secondIsland.item;
+                const otherContainer = Registry.watches[1].container;
+                const present = () => [island, other].map(window => window.presentNotificationRecord(urgentRecord(9, "Low tide"), "popup"));
+                const shownOn = present();
+                check(shownOn[0] === false && shownOn[1] === true, "the control center on the first island: the popup on the other only, " + shownOn);
+                island.toggleControlCenterWindow();
+                checkUrgentBack("two islands, the control center closed", 9, "Low tide");
+                // As the Open pill, Escape and an action of the app's own on the other popup.
+                for (const [what, handle] of [["opened", layer => layer.actionTriggered("default")],
+                        ["closed by Escape", layer => layer.closeRequested()],
+                        ["an app action run", layer => layer.actionTriggered("snooze")]]) {
+                    [island, other].forEach(window => window.removeNotification(9));
+                    island.toggleControlCenterWindow();
+                    present();
+                    check(watch().container.islandState === "control_center" && !watch().container.notificationLayerVisible
+                        && otherContainer.openState === "notification",
+                        what + " on the other island: before, the control center on the first, the popup on the other");
+                    handle(popupLayer(otherContainer));
+                    check(otherContainer.openState === "normal", what + " on the other island: its popup closes, " + otherContainer.openState);
+                    test.mark = test.recording.changes.length;
+                    island.toggleControlCenterWindow();
+                    checkNothingAfter(what + " on the other island");
+                }
+            }],
+        ],
     })
 
     FileView {
@@ -1823,6 +2217,15 @@ ShellRoot {
         onExclusiveZoneTargetActiveChanged: {
             if (test.recording)
                 test.recording.zone.push(exclusiveZoneTargetActive);
+        }
+    }
+
+    // A second island, made by critical-behind-panel-screens only, after the first: its watch is Registry.watches[1].
+    LazyLoader {
+        id: secondIsland
+        DynamicIslandWindow {
+            screen: Quickshell.screens[0]
+            visible: false
         }
     }
 

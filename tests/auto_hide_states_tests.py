@@ -71,6 +71,16 @@ CASES = [
     ("dictation-osd", {"islandAutoHideEnabled": False}, {}),
     ("dictation-clock", {"islandAutoHideEnabled": False}, {}),
     ("dictation-hidden", {"islandAutoHideEnabled": False}, {}),
+    # A critical notification behind a panel or the battery popup shows as it closes; a normal one does not.
+    ("critical-behind-panel", {"islandAutoHideEnabled": False}, {}),
+    ("critical-behind-panel-switch", {"islandAutoHideEnabled": False}, {}),
+    ("critical-behind-panel-closes", {"islandAutoHideEnabled": True}, {}),
+    ("critical-behind-panel-cancels", {"islandAutoHideEnabled": False}, {}),
+    ("critical-behind-panel-onscreen", {"islandAutoHideEnabled": False}, {}),
+    ("critical-behind-panel-osd", {"islandAutoHideEnabled": False}, {}),
+    ("critical-behind-panel-dictation", {"islandAutoHideEnabled": False}, {}),
+    ("critical-behind-panel-battery", {"islandAutoHideEnabled": False}, {}),
+    ("critical-behind-panel-screens", {"islandAutoHideEnabled": False}, {}),
 ]
 
 
