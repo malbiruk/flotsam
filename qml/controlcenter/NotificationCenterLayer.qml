@@ -81,7 +81,7 @@ FocusScope {
             color: notificationCenter.focusEnabled
                 ? StyleTokens.accent
                 : (focusMouse.containsMouse ? StyleTokens.textPrimary : StyleTokens.textDim)
-            font.pixelSize: 16
+            font.pixelSize: ShellFonts.icon(16)
             font.family: notificationCenter.iconFontFamily
             scale: focusMouse.pressed ? 0.9 : 1
         }

@@ -126,7 +126,7 @@ Item {
                 textFormat: Text.PlainText
                 color: StyleTokens.textMuted
                 font.family: root.iconFontFamily
-                font.pixelSize: 10
+                font.pixelSize: ShellFonts.icon(10)
             }
 
             Image {
@@ -209,14 +209,14 @@ Item {
             textFormat: Text.PlainText
             color: StyleTokens.textPrimary
             font.family: root.iconFontFamily
-            font.pixelSize: 14
+            font.pixelSize: ShellFonts.icon(14)
         }
 
         Rectangle {
             anchors.top: parent.top
             anchors.right: parent.right
-            anchors.topMargin: 1
-            anchors.rightMargin: 2
+            anchors.topMargin: 0
+            anchors.rightMargin: 1
             width: 6
             height: 6
             radius: 3

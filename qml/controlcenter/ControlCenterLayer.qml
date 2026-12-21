@@ -1769,8 +1769,8 @@ Item {
 
                 Repeater {
                     model: [
-                        { glyph: "\u{F009C}", action: "notifications" },
-                        { glyph: "\u{F0425}", action: "power" }
+                        { glyph: "\u{F009C}", action: "notifications", size: 13 },
+                        { glyph: "\u{F0425}", action: "power", size: 13 * ShellFonts.powerGlyphScale }
                     ]
 
                     delegate: Rectangle {
@@ -1786,7 +1786,7 @@ Item {
                             text: headerButton.modelData.glyph
                             textFormat: Text.PlainText
                             color: StyleTokens.textPrimary
-                            font.pixelSize: 13
+                            font.pixelSize: ShellFonts.icon(headerButton.modelData.size)
                             font.family: controlCenter.iconFontFamily
                         }
 
@@ -1795,8 +1795,8 @@ Item {
                                 && controlCenter.unreadNotificationCount > 0
                             anchors.top: parent.top
                             anchors.right: parent.right
-                            anchors.topMargin: 2
-                            anchors.rightMargin: 3
+                            anchors.topMargin: 1
+                            anchors.rightMargin: 2
                             width: 6
                             height: 6
                             radius: 3
@@ -1849,7 +1849,7 @@ Item {
                     visible: controlCenter.effectiveBatteryCap <= 0
                     text: "\uf1e6"
                     color: StyleTokens.textPrimary
-                    font.pixelSize: 13
+                    font.pixelSize: ShellFonts.icon(13)
                     font.family: controlCenter.iconFontFamily
                 }
 
@@ -1900,12 +1900,11 @@ Item {
                     Text {
                         anchors.left: parent.left
                         anchors.leftMargin: 14
-                        anchors.top: parent.top
-                        anchors.topMargin: 12
+                        anchors.verticalCenter: wifiSwitchTrack.verticalCenter
                         text: wifiGlyph
                         textFormat: Text.PlainText
                         color: wifiEnabled ? cardAccent : StyleTokens.textDisabled
-                        font.pixelSize: 18
+                        font.pixelSize: ShellFonts.icon(18 * ShellFonts.wifiGlyphScale)
                         font.family: iconFontFamily
                     }
 
@@ -2033,12 +2032,11 @@ Item {
                     Text {
                         anchors.left: parent.left
                         anchors.leftMargin: 14
-                        anchors.top: parent.top
-                        anchors.topMargin: 12
+                        anchors.verticalCenter: bluetoothSwitchTrack.verticalCenter
                         text: bluetoothGlyph
                         textFormat: Text.PlainText
                         color: bluetoothEnabled ? cardAccent : StyleTokens.textDisabled
-                        font.pixelSize: 18
+                        font.pixelSize: ShellFonts.icon(18)
                         font.family: iconFontFamily
                     }
 
@@ -2375,7 +2373,7 @@ Item {
                         text: modelData.glyph
                         textFormat: Text.PlainText
                         color: powerMouse.containsMouse ? StyleTokens.accent : StyleTokens.textPrimary
-                        font.pixelSize: 38
+                        font.pixelSize: ShellFonts.icon(38)
                         font.family: controlCenter.iconFontFamily
 
                         Behavior on color {

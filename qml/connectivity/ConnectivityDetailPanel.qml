@@ -303,7 +303,7 @@ Item {
                         text: root.provider ? root.provider.wifiGlyph : ""
                         textFormat: Text.PlainText
                         color: StyleTokens.accent
-                        font.pixelSize: 16
+                        font.pixelSize: ShellFonts.icon(16)
                         font.family: root.iconFontFamily
                     }
 
@@ -855,7 +855,7 @@ Item {
                                 Text {
                                     text: ""
                                     color: StyleTokens.accent
-                                    font.pixelSize: 12
+                                    font.pixelSize: ShellFonts.icon(12)
                                     font.family: root.iconFontFamily
                                 }
 
@@ -1042,7 +1042,7 @@ Item {
                                 Text {
                                     text: ""
                                     color: StyleTokens.accent
-                                    font.pixelSize: 12
+                                    font.pixelSize: ShellFonts.icon(12)
                                     font.family: root.iconFontFamily
                                 }
 
@@ -1187,7 +1187,7 @@ Item {
                                 text: root.provider ? root.provider.wifiGlyph : ""
                                 textFormat: Text.PlainText
                                 color: connected ? StyleTokens.accent : StyleTokens.disabledControl
-                                font.pixelSize: 14
+                                font.pixelSize: ShellFonts.icon(14)
                                 font.family: root.iconFontFamily
                             }
 
@@ -1237,7 +1237,7 @@ Item {
                                 Text {
                                     text: ""
                                     color: StyleTokens.textSubtle
-                                    font.pixelSize: 11
+                                    font.pixelSize: ShellFonts.icon(11)
                                     font.family: root.iconFontFamily
                                     visible: secure
                                 }

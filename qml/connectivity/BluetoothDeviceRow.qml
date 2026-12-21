@@ -73,7 +73,7 @@ Rectangle {
             text: root.hasProvider ? root.provider.bluetoothGlyph : ""
             textFormat: Text.PlainText
             color: root.iconColor
-            font.pixelSize: 14
+            font.pixelSize: ShellFonts.icon(14)
             font.family: root.iconFontFamily
         }
 

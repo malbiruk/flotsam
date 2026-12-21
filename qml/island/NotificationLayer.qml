@@ -473,7 +473,7 @@ Item {
                         visible: compactAvatarImg.status !== Image.Ready && !root.hasResolvedAppIcon
                         text: root.iconText
                         color: StyleTokens.textSecondary
-                        font.pixelSize: 13
+                        font.pixelSize: ShellFonts.icon(13)
                         font.family: root.iconFontFamily
                     }
 
@@ -549,7 +549,7 @@ Item {
                         color: root.isAgentNotification
                             ? StyleTokens.accent
                             : (root.urgency === 2 ? StyleTokens.danger : StyleTokens.textPrimaryBright)
-                        font.pixelSize: 13
+                        font.pixelSize: root.isAgentNotification ? 13 : ShellFonts.icon(13)
                         font.family: root.isAgentNotification ? root.textFontFamily : root.iconFontFamily
                     }
                 }
@@ -765,7 +765,7 @@ Item {
                     textFormat: Text.PlainText
                     color: expandMouse.containsMouse ? StyleTokens.textPrimary : StyleTokens.textMuted
                     font.family: root.iconFontFamily
-                    font.pixelSize: 14
+                    font.pixelSize: ShellFonts.icon(14)
                 }
 
                 MouseArea {
@@ -863,7 +863,7 @@ Item {
                             visible: !root.hasSenderAvatar && (!root.hasResolvedAppIcon || appIconHeaderImage.status === Image.Error)
                             text: root.isAgentNotification ? "✦" : (root.urgency === 2 ? "" : root.iconText)
                             color: root.isAgentNotification ? StyleTokens.accent : (root.urgency === 2 ? StyleTokens.danger : StyleTokens.textSecondary)
-                            font.pixelSize: 11
+                            font.pixelSize: root.isAgentNotification ? 11 : ShellFonts.icon(11)
                             font.family: root.isAgentNotification ? root.textFontFamily : root.iconFontFamily
                         }
                     }
@@ -921,7 +921,7 @@ Item {
                         textFormat: Text.PlainText
                         color: collapseMouse.containsMouse ? StyleTokens.textPrimary : StyleTokens.textMuted
                         font.family: root.iconFontFamily
-                        font.pixelSize: 14
+                        font.pixelSize: ShellFonts.icon(14)
                     }
 
                     MouseArea {

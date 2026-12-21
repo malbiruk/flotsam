@@ -175,7 +175,7 @@ Item {
                     anchors.centerIn: parent
                     text: root.isMicOn ? "\uf130" : "\uf131"
                     color: root.isMicOn ? root.cardAccent : (micMouse.containsMouse ? StyleTokens.textPrimary : StyleTokens.textSecondary)
-                    font.pixelSize: 12
+                    font.pixelSize: ShellFonts.icon(12)
                     font.family: ShellFonts.iconFamily
                 }
 
@@ -211,7 +211,7 @@ Item {
                     anchors.centerIn: parent
                     text: "\uf07b"
                     color: folderMouse.containsMouse ? root.cardAccent : StyleTokens.textSecondary
-                    font.pixelSize: 12
+                    font.pixelSize: ShellFonts.icon(12)
                     font.family: ShellFonts.iconFamily
                 }
 

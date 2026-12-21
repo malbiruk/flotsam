@@ -222,7 +222,7 @@ Item {
                             text: root.toggleGlyph(entryRow.modelData)
                             textFormat: Text.PlainText
                             color: entryRow.labelColor
-                            font.pixelSize: root.fontSize
+                            font.pixelSize: ShellFonts.icon(root.fontSize)
                             font.family: ShellFonts.iconFamily
                         }
 

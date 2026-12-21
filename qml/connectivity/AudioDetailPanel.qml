@@ -128,7 +128,7 @@ Item {
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
                             text: "\udb81\udcc3"
-                            font.pixelSize: 12
+                            font.pixelSize: ShellFonts.icon(12)
                             font.family: root.iconFontFamily
                             color: root.activeTab === "outputs" ? StyleTokens.textOnAccent : StyleTokens.textSecondary
                         }
@@ -168,7 +168,7 @@ Item {
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
                             text: "\uf130"
-                            font.pixelSize: 12
+                            font.pixelSize: ShellFonts.icon(12)
                             font.family: root.iconFontFamily
                             color: root.activeTab === "inputs" ? StyleTokens.textOnAccent : StyleTokens.textSecondary
                         }
@@ -208,7 +208,7 @@ Item {
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
                             text: "\uf1de"
-                            font.pixelSize: 12
+                            font.pixelSize: ShellFonts.icon(12)
                             font.family: root.iconFontFamily
                             color: root.activeTab === "apps" ? StyleTokens.textOnAccent : StyleTokens.textSecondary
                         }
@@ -281,7 +281,7 @@ Item {
                             text: root.getDeviceGlyph(modelData.iconType)
                             textFormat: Text.PlainText
                             color: modelData.active ? StyleTokens.textOnAccent : StyleTokens.textPrimary
-                            font.pixelSize: 15
+                            font.pixelSize: ShellFonts.icon(15)
                             font.family: root.iconFontFamily
                         }
                     }
@@ -334,7 +334,7 @@ Item {
                             anchors.centerIn: parent
                             text: "\uf00c"
                             color: StyleTokens.textOnAccent
-                            font.pixelSize: 10
+                            font.pixelSize: ShellFonts.icon(10)
                             font.family: root.iconFontFamily
                             visible: modelData.active
                         }
@@ -398,7 +398,7 @@ Item {
                             text: root.getDeviceGlyph(modelData.iconType)
                             textFormat: Text.PlainText
                             color: modelData.active ? StyleTokens.textOnAccent : StyleTokens.textPrimary
-                            font.pixelSize: 15
+                            font.pixelSize: ShellFonts.icon(15)
                             font.family: root.iconFontFamily
                         }
                     }
@@ -451,7 +451,7 @@ Item {
                             anchors.centerIn: parent
                             text: "\uf00c"
                             color: StyleTokens.textOnAccent
-                            font.pixelSize: 10
+                            font.pixelSize: ShellFonts.icon(10)
                             font.family: root.iconFontFamily
                             visible: modelData.active
                         }
@@ -494,7 +494,7 @@ Item {
                         anchors.horizontalCenter: parent.horizontalCenter
                         text: "\uf1de"
                         color: StyleTokens.textSubtle
-                        font.pixelSize: 28
+                        font.pixelSize: ShellFonts.icon(28)
                         font.family: root.iconFontFamily
                     }
 
@@ -601,7 +601,7 @@ Item {
                                 anchors.centerIn: parent
                                 text: "\uf001"
                                 color: StyleTokens.textSecondary
-                                font.pixelSize: 12
+                                font.pixelSize: ShellFonts.icon(12)
                                 font.family: root.iconFontFamily
                                 visible: !appImg.visible
                             }
@@ -654,7 +654,7 @@ Item {
                                 anchors.centerIn: parent
                                 text: modelData.muted ? "\ueb24" : "\ueb75"
                                 color: modelData.muted ? StyleTokens.error : (muteMouse.containsMouse ? StyleTokens.textPrimary : StyleTokens.textSecondary)
-                                font.pixelSize: 13
+                                font.pixelSize: ShellFonts.icon(13)
                                 font.family: root.iconFontFamily
                             }
 

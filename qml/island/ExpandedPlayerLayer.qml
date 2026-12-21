@@ -286,7 +286,7 @@ Item {
                                     anchors.centerIn: parent
                                     text: "\uf001"
                                     font.family: root.iconFontFamily
-                                    font.pixelSize: 22
+                                    font.pixelSize: ShellFonts.icon(22)
                                     color: StyleTokens.textMuted
                                     visible: !expandedArtImg.visible || expandedArtImg.status !== Image.Ready
                                 }

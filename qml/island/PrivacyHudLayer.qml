@@ -65,7 +65,7 @@ FocusScope {
                         anchors.centerIn: parent
                         text: "\uf132"
                         font.family: root.iconFontFamily
-                        font.pixelSize: 12
+                        font.pixelSize: ShellFonts.icon(12)
                         color: StyleTokens.success
                     }
                 }
@@ -135,7 +135,7 @@ FocusScope {
                                     text: typeIcon
                                     textFormat: Text.PlainText
                                     font.family: root.iconFontFamily
-                                    font.pixelSize: 14
+                                    font.pixelSize: ShellFonts.icon(14)
                                     color: typeColor
                                 }
                             }

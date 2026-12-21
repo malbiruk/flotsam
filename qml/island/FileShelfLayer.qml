@@ -309,7 +309,7 @@ FocusScope {
             text: "\uf0ee"
             color: StyleTokens.textTertiary
             font.family: root.iconFontFamily
-            font.pixelSize: 30
+            font.pixelSize: ShellFonts.icon(30)
         }
 
         Text {
@@ -438,7 +438,7 @@ FocusScope {
                             text: fileDelegate.directory ? "\uf07b" : "\uf15b"
                             color: StyleTokens.textSecondary
                             font.family: root.iconFontFamily
-                            font.pixelSize: 68
+                            font.pixelSize: ShellFonts.icon(68)
                         }
                     }
 
@@ -611,7 +611,7 @@ FocusScope {
             text: "" // nf-fa-trash
             color: clearMouse.containsMouse ? StyleTokens.textPrimaryBright : StyleTokens.textSecondary
             font.family: root.iconFontFamily
-            font.pixelSize: 12
+            font.pixelSize: ShellFonts.icon(12)
         }
 
         MouseArea {

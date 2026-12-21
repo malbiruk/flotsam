@@ -378,7 +378,7 @@ Item {
                             visible: (!historyAvatarImg.visible) && (!historyAppIconImg.visible) && (!historyFallbackAppIconImg.visible)
                             text: "\uf0f3"
                             color: delegateItem.isCritical ? StyleTokens.danger : StyleTokens.textSecondary
-                            font.pixelSize: 13
+                            font.pixelSize: ShellFonts.icon(13)
                             font.family: root.iconFontFamily
                         }
 

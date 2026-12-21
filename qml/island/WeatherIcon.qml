@@ -56,7 +56,7 @@ Item {
         textFormat: Text.PlainText
         color: root.iconColor
         font.family: root.iconFontFamily
-        font.pixelSize: Math.round(root.iconSize * ShellFonts.weatherGlyphScale)
+        font.pixelSize: ShellFonts.icon(root.iconSize * ShellFonts.weatherGlyphScale)
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter
     }

@@ -93,7 +93,7 @@ Rectangle {
                     text: root.secondaryIconText
                     textFormat: Text.PlainText
                     color: root.secondaryActive || secondaryMouse.containsMouse ? root.accentColor : root.textSecondary
-                    font.pixelSize: 16
+                    font.pixelSize: ShellFonts.icon(16)
                     font.family: root.iconFontFamily
 
                     Behavior on color { ColorAnimation { duration: 70 } }
@@ -127,7 +127,7 @@ Rectangle {
                     text: root.iconText
                     textFormat: Text.PlainText
                     color: iconMouse.containsMouse ? root.accentColor : root.textSecondary
-                    font.pixelSize: 16
+                    font.pixelSize: ShellFonts.icon(16)
                     font.family: root.iconFontFamily
 
                     Behavior on color { ColorAnimation { duration: 70 } }

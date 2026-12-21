@@ -53,7 +53,7 @@ Rectangle {
             textFormat: Text.PlainText
             color: StyleTokens.textMuted
             font.family: root.iconFontFamily
-            font.pixelSize: 18
+            font.pixelSize: ShellFonts.icon(18)
         }
 
         Image {
@@ -134,7 +134,7 @@ Rectangle {
                         textFormat: Text.PlainText
                         color: controlMouse.containsMouse ? StyleTokens.accent : StyleTokens.textPrimary
                         font.family: root.iconFontFamily
-                        font.pixelSize: controlButton.modelData.size
+                        font.pixelSize: ShellFonts.icon(controlButton.modelData.size)
                         scale: controlMouse.pressed ? 0.88 : 1
                     }
 
@@ -187,7 +187,7 @@ Rectangle {
             textFormat: Text.PlainText
             color: closeMouse.containsMouse ? StyleTokens.textPrimary : StyleTokens.textMuted
             font.family: root.iconFontFamily
-            font.pixelSize: 12
+            font.pixelSize: ShellFonts.icon(12)
         }
 
         MouseArea {

@@ -28,7 +28,7 @@ Row {
         text: "\uf0e7"
         textFormat: Text.PlainText
         color: StyleTokens.textPrimary
-        font.pixelSize: root.fontPixelSize
+        font.pixelSize: ShellFonts.icon(root.fontPixelSize)
         font.family: root.iconFontFamily
         visible: root.charging
         anchors.verticalCenter: parent.verticalCenter

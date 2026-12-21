@@ -118,7 +118,7 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 text: "\uf115"
                 color: StyleTokens.textDisabled
-                font.pixelSize: 12
+                font.pixelSize: ShellFonts.icon(12)
                 font.family: ShellFonts.iconFamily
             }
 

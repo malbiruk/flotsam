@@ -134,7 +134,7 @@ FocusScope {
                             anchors.centerIn: parent
                             text: "\uf030" // Camera icon
                             font.family: root.iconFontFamily
-                            font.pixelSize: 13
+                            font.pixelSize: ShellFonts.icon(13)
                             color: "#ffffff"
                         }
                     }
@@ -212,7 +212,7 @@ FocusScope {
                                 text: "\uf017"
                                 color: StyleTokens.textMuted
                                 font.family: root.iconFontFamily
-                                font.pixelSize: 10
+                                font.pixelSize: ShellFonts.icon(10)
                             }
 
                             Text {
@@ -242,7 +242,7 @@ FocusScope {
                                 text: "\uf17c"
                                 color: StyleTokens.textMuted
                                 font.family: root.iconFontFamily
-                                font.pixelSize: 10
+                                font.pixelSize: ShellFonts.icon(10)
                             }
 
                             Text {
@@ -285,7 +285,7 @@ FocusScope {
                         anchors.verticalCenter: parent.verticalCenter
                         text: "\uf1b2" // package cube
                         font.family: root.iconFontFamily
-                        font.pixelSize: 10
+                        font.pixelSize: ShellFonts.icon(10)
                         color: StyleTokens.accent
                     }
 
@@ -359,7 +359,7 @@ FocusScope {
                             Text {
                                 text: "\uf2db"
                                 font.family: root.iconFontFamily
-                                font.pixelSize: 11
+                                font.pixelSize: ShellFonts.icon(11)
                                 color: StyleTokens.accent
                             }
 
@@ -480,7 +480,7 @@ FocusScope {
                             Text {
                                 text: "\u{F035B}" // nf-md-memory (FA5 U+F538 isn't in Nerd Fonts)
                                 font.family: root.iconFontFamily
-                                font.pixelSize: 11
+                                font.pixelSize: ShellFonts.icon(11)
                                 color: "#af52de"
                             }
 
@@ -601,7 +601,7 @@ FocusScope {
                             Text {
                                 text: "\uf1eb"
                                 font.family: root.iconFontFamily
-                                font.pixelSize: 11
+                                font.pixelSize: ShellFonts.icon(11)
                                 color: "#0a84ff"
                             }
 
@@ -730,7 +730,7 @@ FocusScope {
                             Text {
                                 text: "\uf0a0"
                                 font.family: root.iconFontFamily
-                                font.pixelSize: 11
+                                font.pixelSize: ShellFonts.icon(11)
                                 color: StyleTokens.warning
                             }
 

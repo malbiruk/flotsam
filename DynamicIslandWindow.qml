@@ -3229,7 +3229,7 @@ PanelWindow {
                     text: "\uf08d"
                     color: StyleTokens.textPrimary
                     font.family: root.iconFontFamily
-                    font.pixelSize: 13
+                    font.pixelSize: ShellFonts.icon(13)
                     rotation: -18
                 }
 
@@ -3550,7 +3550,7 @@ PanelWindow {
                 anchors.horizontalCenterOffset: -1
                 text: "󰔛"
                 color: StyleTokens.textPrimary
-                font.pixelSize: 17
+                font.pixelSize: ShellFonts.icon(17)
                 font.family: root.iconFontFamily
                 font.weight: Font.DemiBold
                 horizontalAlignment: Text.AlignHCenter

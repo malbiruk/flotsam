@@ -110,7 +110,7 @@ Item {
             textFormat: Text.PlainText
             color: StyleTokens.textPrimary
             font.family: root.iconFontFamily
-            font.pixelSize: root.iconFontSize
+            font.pixelSize: ShellFonts.icon(root.iconFontSize)
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
         }
