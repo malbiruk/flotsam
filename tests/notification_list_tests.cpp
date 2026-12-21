@@ -1,3 +1,4 @@
+#include <QImage>
 #include <QQmlComponent>
 #include <QQmlContext>
 #include <QQmlEngine>
@@ -34,6 +35,11 @@ ListModel {
                 actions: [{id: "default", text: "Settings"}], imagePath: "", urgency: 1, timestamp: 7, count: 1});
         append({id: "a7", appName: "Pebble Chat", appIcon: "", summary: "Setup", body: "",
                 actions: [{id: "default", text: "Configure"}], imagePath: "", urgency: 1, timestamp: 8, count: 1});
+        append({id: "a8", appName: "Pebble Chat", appIcon: "", summary: "Ines Harrow", body: "Photo from the lantern walk.",
+                actions: [{id: "default", text: ""}], imagePath: avatarPath, urgency: 1, timestamp: 9, count: 1});
+        append({id: "a9", appName: "Pebble Chat", appIcon: "", summary: "Tobias Finch replied to the thread about moving the lantern festival to the old pier",
+                body: "Saturday works better for the boats.",
+                actions: [{id: "default", text: ""}], imagePath: "", urgency: 1, timestamp: 10, count: 1});
     }
     function dropFirst() { remove(0); }
     function addFirst() {
@@ -53,6 +59,11 @@ QList<QQuickItem *> below(QQuickItem *item)
 QPoint centre(QQuickItem *item)
 {
     return item->mapToScene(QPointF(item->width() / 2, item->height() / 2)).toPoint();
+}
+
+qreal middleY(QQuickItem *item)
+{
+    return item->mapToScene(QPointF(0, item->height() / 2)).y();
 }
 
 QQuickItem *byName(QQuickItem *parent, const char *name)
@@ -183,6 +194,11 @@ private slots:
     {
         QVERIFY(m_config.isValid());
         qputenv("XDG_CONFIG_HOME", m_config.path().toUtf8());
+        const QString avatar = m_config.filePath(QStringLiteral("avatar.png"));
+        QImage image(56, 56, QImage::Format_RGB32);
+        image.fill(QColor(0x2a, 0x7f, 0x9e));
+        QVERIFY(image.save(avatar));
+        m_engine.rootContext()->setContextProperty(QStringLiteral("avatarPath"), avatar);
     }
 
     void init()
@@ -224,7 +240,7 @@ private slots:
         QQuickItem *list = listViewIn(layer());
         QVERIFY(list);
         list->setProperty("cacheBuffer", 10000);
-        QTRY_VERIFY(card(6) != nullptr);
+        QTRY_VERIFY(card(8) != nullptr);
         hoverNothing();
     }
 
@@ -255,7 +271,7 @@ private slots:
     {
         hover(1);
         QMetaObject::invokeMethod(m_model.get(), "addFirst");
-        QTRY_COMPARE(cardCount(), 8);
+        QTRY_COMPARE(cardCount(), 10);
         QTest::mouseClick(&m_window, Qt::LeftButton, {}, centre(card(1)));
         QCOMPARE(m_dismissed->count(), 0);
         QCOMPARE(m_activated->count(), 0);
@@ -266,7 +282,7 @@ private slots:
         hoverButton(0);
         QTRY_VERIFY(buttonShows(0));
         QMetaObject::invokeMethod(m_model.get(), "addFirst");
-        QTRY_COMPARE(cardCount(), 8);
+        QTRY_COMPARE(cardCount(), 10);
         hoverButton(0);
         QTRY_VERIFY(buttonShows(0));
         QTest::mouseClick(&m_window, Qt::LeftButton, {}, centre(openButton(0)));
@@ -278,7 +294,7 @@ private slots:
     {
         hover(1);
         QMetaObject::invokeMethod(m_model.get(), "addFirst");
-        QTRY_COMPARE(cardCount(), 8);
+        QTRY_COMPARE(cardCount(), 10);
         QTest::qWait(700);
         click(1);
         QCOMPARE(firstId(*m_dismissed), QVariant(QStringLiteral("a1")));
@@ -434,6 +450,48 @@ private slots:
         QTRY_VERIFY(textRight(text) <= buttonLeft);
     }
 
+    void aTitleAboveABodyClearsTheButton()
+    {
+        const QString title = QStringLiteral("Tobias Finch replied to the thread about moving the lantern festival to the old pier");
+        reveal(8);
+        QQuickItem *text = textShowing(card(8)->parentItem(), title);
+        QVERIFY(text);
+        QVERIFY(openButton(8));
+        const qreal buttonLeft = openButton(8)->mapToScene(QPointF()).x();
+        QVERIFY(textRight(text) > buttonLeft);
+        hover(8);
+        QTRY_VERIFY(buttonShows(8));
+        QTRY_VERIFY(textRight(text) <= buttonLeft);
+    }
+
+    void theButtonSitsInTheMiddleOfItsCard_data()
+    {
+        QTest::addColumn<int>("row");
+        QTest::addColumn<bool>("byKeys");
+        for (bool byKeys : {false, true}) {
+            const char *how = byKeys ? "selected" : "hovered";
+            QTest::addRow("body, %s", how) << 0 << byKeys;
+            QTest::addRow("long title, no body, %s", how) << 3 << byKeys;
+            QTest::addRow("image, %s", how) << 7 << byKeys;
+            QTest::addRow("long title above a body, %s", how) << 8 << byKeys;
+        }
+    }
+
+    void theButtonSitsInTheMiddleOfItsCard()
+    {
+        QFETCH(int, row);
+        QFETCH(bool, byKeys);
+        if (byKeys) {
+            for (int i = 0; i <= row; ++i)
+                QTest::keyClick(&m_window, Qt::Key_J);
+        } else {
+            hover(row);
+        }
+        QTRY_VERIFY(buttonShows(row));
+        const qreal offset = middleY(openButton(row)) - middleY(card(row));
+        QVERIFY2(qAbs(offset) <= 0.5, qPrintable(QStringLiteral("the button's centre is %1 px below the card's").arg(offset)));
+    }
+
     void keysSelectAndDismissWithThePanelFocused()
     {
         QTest::keyClick(&m_window, Qt::Key_J);
@@ -551,11 +609,11 @@ private slots:
 
     void escapeStillClosesThePanelAfterTheLastRowIsDismissed()
     {
-        for (int i = 0; i < 7; ++i) {
+        for (int i = 0; i < 9; ++i) {
             click(0);
             QMetaObject::invokeMethod(m_model.get(), "dropFirst");
-            QTRY_COMPARE(m_model->property("count").toInt(), 6 - i);
-            QTRY_COMPARE(cardCount(), 6 - i);
+            QTRY_COMPARE(m_model->property("count").toInt(), 8 - i);
+            QTRY_COMPARE(cardCount(), 8 - i);
         }
         QTRY_VERIFY(!listViewIn(layer())->isVisible());
         QTest::keyClick(&m_window, Qt::Key_Escape);

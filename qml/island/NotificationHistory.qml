@@ -400,7 +400,7 @@ Item {
                         Text {
                             anchors.top: parent.top
                             anchors.topMargin: delegateItem.bodyText !== "" ? 1 : 8
-                            width: parent.width - (delegateItem.bodyText === "" ? delegateItem.openReserve : 0)
+                            width: parent.width - delegateItem.openReserve
                             height: 18
                             text: (model.count && model.count > 1) ? (delegateItem.titleText + "  (" + model.count + ")") : delegateItem.titleText
                             textFormat: Text.PlainText
@@ -447,8 +447,7 @@ Item {
                         && (cardHover.hovered || (index >= 0 && listView.currentIndex === index))
                     anchors.right: parent.right
                     anchors.rightMargin: 12
-                    anchors.bottom: parent.bottom
-                    anchors.bottomMargin: 3
+                    anchors.verticalCenter: parent.verticalCenter
                     height: 22
                     width: openLabel.implicitWidth + 18
                     radius: height / 2
