@@ -1209,7 +1209,7 @@ private slots:
         window->resize(window->width(), 500);
         QQuickItem *row = main.row(QStringLiteral("textFontFamily"));
         QQuickItem *page = main.page(QStringLiteral("Look"));
-        QTRY_COMPARE(window->height(), 500);
+        QTRY_COMPARE(page->height(), 500.0); // Qt 6.8 gives the window its new height before the page has it.
         page->setProperty("contentY", page->property("contentY").toReal() + MainWindow::area(row).center().y() - 250);
         main.click(App::controls(row).first());
 
