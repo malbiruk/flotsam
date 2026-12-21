@@ -318,7 +318,8 @@ private slots:
         connect(&frames, &QTimer::timeout, this, [&] { driftwm.send(stateLine(state({window(0, frame++, 1920, 1080)}))); });
         frames.start(16);
         QVERIFY(changed.wait(1000));
-        // Coarse timers may fire 5% early; below 380 ms it is not the 400 ms one.
+        // Qt fires a coarse timer up to 5 % plus 1 ms early (it cuts the deadline to whole milliseconds
+        // first), and the first frame goes out after 16 ms: the 400 ms timer would show after 395 ms.
         QVERIFY2(clock.elapsed() >= 76 && clock.elapsed() < 380, qPrintable(QString::number(clock.elapsed())));
         QVERIFY(coverWatch.covered());
         QTest::qWait(200);
@@ -343,7 +344,8 @@ private slots:
         clock.start();
         driftwm.send(stateLine(kFree));
         QVERIFY(changed.wait(2000));
-        QVERIFY2(clock.elapsed() >= 380 && clock.elapsed() < 1000, qPrintable(QString::number(clock.elapsed())));
+        // The 400 ms timer fires after more than 379 ms, and the clock started before it.
+        QVERIFY2(clock.elapsed() >= 379 && clock.elapsed() < 1000, qPrintable(QString::number(clock.elapsed())));
         QVERIFY(!coverWatch.covered());
     }
 
