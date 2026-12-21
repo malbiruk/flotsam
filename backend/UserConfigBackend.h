@@ -67,7 +67,6 @@ class UserConfigBackend final : public QObject {
 
     Q_PROPERTY(bool colorPaletteEnabled READ colorPaletteEnabled NOTIFY colorPaletteEnabledChanged FINAL)
     Q_PROPERTY(QString colorsFilePath READ colorsFilePath NOTIFY colorsFilePathChanged FINAL)
-    Q_PROPERTY(bool dynamicBatteryColorEnabled READ dynamicBatteryColorEnabled NOTIFY dynamicBatteryColorEnabledChanged FINAL)
     Q_PROPERTY(bool marqueeTrackTitleEnabled READ marqueeTrackTitleEnabled NOTIFY marqueeTrackTitleEnabledChanged FINAL)
     Q_PROPERTY(bool privacyCameraBubbleEnabled READ privacyCameraBubbleEnabled NOTIFY privacyCameraBubbleEnabledChanged FINAL)
     Q_PROPERTY(bool privacyMicBubbleEnabled READ privacyMicBubbleEnabled NOTIFY privacyMicBubbleEnabledChanged FINAL)
@@ -120,7 +119,6 @@ public:
     int weatherRefreshInterval() const;
     bool colorPaletteEnabled() const;
     QString colorsFilePath() const;
-    bool dynamicBatteryColorEnabled() const;
     bool marqueeTrackTitleEnabled() const;
     bool privacyCameraBubbleEnabled() const;
     bool privacyMicBubbleEnabled() const;
@@ -179,7 +177,6 @@ signals:
     void weatherRefreshIntervalChanged();
     void colorPaletteEnabledChanged();
     void colorsFilePathChanged();
-    void dynamicBatteryColorEnabledChanged();
     void marqueeTrackTitleEnabledChanged();
     void privacyCameraBubbleEnabledChanged();
     void privacyMicBubbleEnabledChanged();
@@ -234,7 +231,6 @@ private:
     int m_weatherRefreshInterval = 1800000;
     bool m_colorPaletteEnabled = true;
     QString m_colorsFilePath;
-    bool m_dynamicBatteryColorEnabled = true;
     bool m_marqueeTrackTitleEnabled = true;
     bool m_privacyCameraBubbleEnabled = true;
     bool m_privacyMicBubbleEnabled = true;

@@ -338,7 +338,7 @@ private slots:
 
     void removedFontKeysAreNotProperties() {
         const QMetaObject &meta = UserConfigBackend::staticMetaObject;
-        for (const char *name : {"titleFontSize", "iconFontSize", "iconFontFamily"})
+        for (const char *name : {"titleFontSize", "iconFontSize", "iconFontFamily", "dynamicBatteryColorEnabled"})
             QVERIFY2(meta.indexOfProperty(name) < 0, name);
     }
 
