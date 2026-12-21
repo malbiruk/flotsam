@@ -1,5 +1,7 @@
 #pragma once
 
+#include "../common/ShippedFonts.h"
+
 #include <QFileSystemWatcher>
 #include <QJsonValue>
 #include <QObject>
@@ -16,7 +18,6 @@ class UserConfigBackend final : public QObject {
     Q_PROPERTY(QString configDir READ configDir CONSTANT FINAL)
     Q_PROPERTY(QString configError READ configError NOTIFY configErrorChanged FINAL)
 
-    Q_PROPERTY(QString iconFontFamily READ iconFontFamily NOTIFY iconFontFamilyChanged FINAL)
     Q_PROPERTY(QString textFontFamily READ textFontFamily NOTIFY textFontFamilyChanged FINAL)
     Q_PROPERTY(QString heroFontFamily READ heroFontFamily NOTIFY heroFontFamilyChanged FINAL)
     Q_PROPERTY(QString timeFontFamily READ timeFontFamily NOTIFY timeFontFamilyChanged FINAL)
@@ -57,8 +58,6 @@ class UserConfigBackend final : public QObject {
     Q_PROPERTY(int islandBackgroundOpacity READ islandBackgroundOpacity NOTIFY islandBackgroundOpacityChanged FINAL)
     Q_PROPERTY(bool islandBlurEnabled READ islandBlurEnabled NOTIFY islandBlurEnabledChanged FINAL)
     Q_PROPERTY(int bodyFontSize READ bodyFontSize NOTIFY bodyFontSizeChanged FINAL)
-    Q_PROPERTY(int titleFontSize READ titleFontSize NOTIFY titleFontSizeChanged FINAL)
-    Q_PROPERTY(int iconFontSize READ iconFontSize NOTIFY iconFontSizeChanged FINAL)
 
     Q_PROPERTY(bool lyricsEnabled READ lyricsEnabled NOTIFY lyricsEnabledChanged FINAL)
     Q_PROPERTY(bool weatherEnabled READ weatherEnabled NOTIFY weatherEnabledChanged FINAL)
@@ -81,7 +80,6 @@ public:
     QString userConfigPath() const;
     QString configDir() const;
     QString configError() const;
-    QString iconFontFamily() const;
     QString textFontFamily() const;
     QString heroFontFamily() const;
     QString timeFontFamily() const;
@@ -115,8 +113,6 @@ public:
     int islandBackgroundOpacity() const;
     bool islandBlurEnabled() const;
     int bodyFontSize() const;
-    int titleFontSize() const;
-    int iconFontSize() const;
     bool lyricsEnabled() const;
     bool weatherEnabled() const;
     QString weatherLocation() const;
@@ -143,7 +139,6 @@ public:
 
 signals:
     void configErrorChanged();
-    void iconFontFamilyChanged();
     void textFontFamilyChanged();
     void heroFontFamilyChanged();
     void timeFontFamilyChanged();
@@ -177,8 +172,6 @@ signals:
     void islandBackgroundOpacityChanged();
     void islandBlurEnabledChanged();
     void bodyFontSizeChanged();
-    void titleFontSizeChanged();
-    void iconFontSizeChanged();
     void lyricsEnabledChanged();
     void weatherEnabledChanged();
     void weatherLocationChanged();
@@ -201,10 +194,9 @@ private:
 
     QString m_userConfigPath;
     QString m_configError;
-    QString m_iconFontFamily = QStringLiteral("JetBrainsMono Nerd Font");
-    QString m_textFontFamily = QStringLiteral("Sans Serif");
-    QString m_heroFontFamily = QStringLiteral("Sans Serif");
-    QString m_timeFontFamily = QStringLiteral("Sans Serif");
+    QString m_textFontFamily = ShippedFonts::textFamily();
+    QString m_heroFontFamily = ShippedFonts::textFamily();
+    QString m_timeFontFamily = ShippedFonts::textFamily();
     QString m_clockFormat = QStringLiteral("24");
     QString m_tlpPermissionMode = QStringLiteral("skip");
     QString m_powerProfileDriver = QStringLiteral("auto");
@@ -234,9 +226,7 @@ private:
     int m_islandExclusiveZone = 39;
     int m_islandTopMargin = 4;
     int m_islandPositionX = 50;
-    int m_bodyFontSize = 16;
-    int m_titleFontSize = 20;
-    int m_iconFontSize = 18;
+    int m_bodyFontSize = 14;
     bool m_lyricsEnabled = false;
     bool m_weatherEnabled = false;
     QString m_weatherLocation;

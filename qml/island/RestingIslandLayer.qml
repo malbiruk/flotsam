@@ -94,6 +94,7 @@ Item {
         font.pixelSize: root.textPixelSize + 1
         font.weight: Font.Bold
         font.letterSpacing: -0.25
+        font.features: ({ "tnum": 1 })
         text: root.timeText
     }
 
@@ -184,6 +185,7 @@ Item {
         font.family: root.timeFontFamily
         font.weight: Font.Bold
         font.letterSpacing: -0.25
+        font.features: ({ "tnum": 1 })
     }
 
     Item {

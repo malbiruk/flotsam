@@ -7,9 +7,7 @@ Item {
     readonly property var userConfig: UserConfig
 
     property string iconText: ""
-    property var configSource: null
-    readonly property var activeConfig: configSource || userConfig
-    property string iconFontFamily: activeConfig.iconFontFamily
+    property string iconFontFamily: ShellFonts.iconFamily
     property bool showCondition: false
 
     anchors.fill: parent
@@ -29,7 +27,7 @@ Item {
         text: iconText
         textFormat: Text.PlainText
         color: StyleTokens.textPrimary
-        font.pixelSize: userConfig.iconFontSize
+        font.pixelSize: ShellFonts.iconSize(userConfig.bodyFontSize)
         font.family: iconFontFamily
         horizontalAlignment: Text.AlignHCenter
     }

@@ -85,6 +85,7 @@ Item {
                 font.pixelSize: 10
                 font.family: userConfig.textFontFamily
                 font.weight: Font.DemiBold
+                font.features: ({ "tnum": 1 })
             }
         }
 
@@ -175,7 +176,7 @@ Item {
                     text: root.isMicOn ? "\uf130" : "\uf131"
                     color: root.isMicOn ? root.cardAccent : (micMouse.containsMouse ? StyleTokens.textPrimary : StyleTokens.textSecondary)
                     font.pixelSize: 12
-                    font.family: userConfig.iconFontFamily
+                    font.family: ShellFonts.iconFamily
                 }
 
                 MouseArea {
@@ -211,7 +212,7 @@ Item {
                     text: "\uf07b"
                     color: folderMouse.containsMouse ? root.cardAccent : StyleTokens.textSecondary
                     font.pixelSize: 12
-                    font.family: userConfig.iconFontFamily
+                    font.family: ShellFonts.iconFamily
                 }
 
                 MouseArea {

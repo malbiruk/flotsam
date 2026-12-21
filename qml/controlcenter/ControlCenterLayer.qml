@@ -72,7 +72,7 @@ Item {
 
     property var weatherService: null
     property bool showCondition: false
-    property string iconFontFamily: userConfig.iconFontFamily
+    property string iconFontFamily: ShellFonts.iconFamily
     property string textFontFamily: userConfig.textFontFamily
     property string heroFontFamily: userConfig.heroFontFamily
     // ... rest of properties ...
@@ -1679,6 +1679,7 @@ Item {
                     font.family: heroFontFamily
                     font.weight: Font.Bold
                     font.letterSpacing: -0.45
+                    font.features: ({ "tnum": 1 })
 
                     Behavior on color { ColorAnimation { duration: 60 } }
 

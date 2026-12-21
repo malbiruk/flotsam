@@ -225,11 +225,6 @@ QString UserConfigBackend::configError() const
 
 
 
-QString UserConfigBackend::iconFontFamily() const
-{
-    return m_iconFontFamily;
-}
-
 QString UserConfigBackend::textFontFamily() const
 {
     return m_textFontFamily;
@@ -401,16 +396,6 @@ int UserConfigBackend::islandPositionX() const
 int UserConfigBackend::bodyFontSize() const
 {
     return m_bodyFontSize;
-}
-
-int UserConfigBackend::titleFontSize() const
-{
-    return m_titleFontSize;
-}
-
-int UserConfigBackend::iconFontSize() const
-{
-    return m_iconFontSize;
 }
 
 bool UserConfigBackend::lyricsEnabled() const
@@ -628,10 +613,9 @@ void UserConfigBackend::loadConfig()
     if (!nextConfigError.isEmpty())
         return;
 
-    updateField(this, m_iconFontFamily, jsonString(configObject, QLatin1String("iconFontFamily"), QStringLiteral("JetBrainsMono Nerd Font")), &UserConfigBackend::iconFontFamilyChanged);
-    updateField(this, m_textFontFamily, jsonString(configObject, QLatin1String("textFontFamily"), QStringLiteral("Sans Serif")), &UserConfigBackend::textFontFamilyChanged);
-    updateField(this, m_heroFontFamily, jsonString(configObject, QLatin1String("heroFontFamily"), QStringLiteral("Sans Serif")), &UserConfigBackend::heroFontFamilyChanged);
-    updateField(this, m_timeFontFamily, jsonString(configObject, QLatin1String("timeFontFamily"), QStringLiteral("Sans Serif")), &UserConfigBackend::timeFontFamilyChanged);
+    updateField(this, m_textFontFamily, jsonString(configObject, QLatin1String("textFontFamily"), ShippedFonts::textFamily()), &UserConfigBackend::textFontFamilyChanged);
+    updateField(this, m_heroFontFamily, jsonString(configObject, QLatin1String("heroFontFamily"), ShippedFonts::textFamily()), &UserConfigBackend::heroFontFamilyChanged);
+    updateField(this, m_timeFontFamily, jsonString(configObject, QLatin1String("timeFontFamily"), ShippedFonts::textFamily()), &UserConfigBackend::timeFontFamilyChanged);
     const QString configuredClockFormat = jsonString(configObject, QLatin1String("clockFormat"), QStringLiteral("24"));
     updateField(this, m_clockFormat, configuredClockFormat == QLatin1String("12") ? QStringLiteral("12") : QStringLiteral("24"), &UserConfigBackend::clockFormatChanged);
     updateField(this, m_tlpPermissionMode, jsonString(configObject, QLatin1String("tlpPermissionMode"), QStringLiteral("skip")), &UserConfigBackend::tlpPermissionModeChanged);
@@ -680,9 +664,7 @@ void UserConfigBackend::loadConfig()
     updateField(this, m_islandExclusiveZone, jsonBoundedInt(configObject, QLatin1String("islandExclusiveZone"), 39, 0, 1000), &UserConfigBackend::islandExclusiveZoneChanged);
     updateField(this, m_islandTopMargin, jsonBoundedInt(configObject, QLatin1String("islandTopMargin"), 4, 0, 1000), &UserConfigBackend::islandTopMarginChanged);
     updateField(this, m_islandPositionX, jsonBoundedInt(configObject, QLatin1String("islandPositionX"), 50, 0, 100), &UserConfigBackend::islandPositionXChanged);
-    updateField(this, m_bodyFontSize, jsonInt(configObject, QLatin1String("bodyFontSize"), 16), &UserConfigBackend::bodyFontSizeChanged);
-    updateField(this, m_titleFontSize, jsonInt(configObject, QLatin1String("titleFontSize"), 20), &UserConfigBackend::titleFontSizeChanged);
-    updateField(this, m_iconFontSize, jsonInt(configObject, QLatin1String("iconFontSize"), 18), &UserConfigBackend::iconFontSizeChanged);
+    updateField(this, m_bodyFontSize, jsonInt(configObject, QLatin1String("bodyFontSize"), 14), &UserConfigBackend::bodyFontSizeChanged);
     updateField(this, m_lyricsEnabled, jsonBool(configObject, QLatin1String("lyricsEnabled"), false), &UserConfigBackend::lyricsEnabledChanged);
     updateField(this, m_weatherEnabled, jsonBool(configObject, QLatin1String("weatherEnabled"), false), &UserConfigBackend::weatherEnabledChanged);
     updateField(this, m_weatherLocation, jsonString(configObject, QLatin1String("weatherLocation"), QString()), &UserConfigBackend::weatherLocationChanged);

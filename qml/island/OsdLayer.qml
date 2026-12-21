@@ -11,9 +11,10 @@ Item {
     property string customText: ""
     property var configSource: null
     readonly property var activeConfig: configSource || userConfig
-    property string iconFontFamily: activeConfig.iconFontFamily
+    property string iconFontFamily: ShellFonts.iconFamily
     property string textFontFamily: activeConfig.textFontFamily
     property string heroFontFamily: activeConfig.heroFontFamily
+    readonly property int iconPixelSize: ShellFonts.iconSize(userConfig.bodyFontSize)
     readonly property bool showProgress: progress >= 0
     // Muted volume: the bar is dimmed (the icon is the mute glyph).
     property bool muted: false
@@ -45,7 +46,7 @@ Item {
             text: iconText
             textFormat: Text.PlainText
             color: StyleTokens.textPrimary
-            font.pixelSize: userConfig.iconFontSize
+            font.pixelSize: root.iconPixelSize
             font.family: iconFontFamily
         }
 
@@ -69,6 +70,7 @@ Item {
             font.family: heroFontFamily
             font.weight: Font.Bold
             font.letterSpacing: -0.35
+            font.features: ({ "tnum": 1 })
         }
 
         Rectangle {
@@ -105,7 +107,7 @@ Item {
                 text: iconText
                 textFormat: Text.PlainText
                 color: StyleTokens.textPrimary
-                font.pixelSize: userConfig.iconFontSize
+                font.pixelSize: root.iconPixelSize
                 font.family: iconFontFamily
                 anchors.verticalCenter: parent.verticalCenter
             }

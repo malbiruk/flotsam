@@ -66,7 +66,7 @@ FocusScope {
             Text {
                 text: "\uf041" // nf-fa-map_marker
                 color: StyleTokens.accent
-                font.family: root.iconFontFamily && root.iconFontFamily.length > 0 ? root.iconFontFamily : "JetBrainsMono Nerd Font"
+                font.family: root.iconFontFamily
                 font.pixelSize: 13
                 Layout.alignment: Qt.AlignVCenter
             }
@@ -126,7 +126,7 @@ FocusScope {
                     anchors.centerIn: parent
                     text: "\uf021" // nf-fa-refresh
                     color: refreshMouse.containsMouse ? StyleTokens.textPrimaryBright : StyleTokens.textSecondary
-                    font.family: root.iconFontFamily && root.iconFontFamily.length > 0 ? root.iconFontFamily : "JetBrainsMono Nerd Font"
+                    font.family: root.iconFontFamily
                     font.pixelSize: 12
 
                     RotationAnimation {
@@ -187,8 +187,8 @@ FocusScope {
                 Text {
                     text: (root.weatherService && root.weatherService.isError) ? "\uf071" : "\ue30d"
                     color: (root.weatherService && root.weatherService.isError) ? StyleTokens.warning : StyleTokens.accent
-                    font.family: root.iconFontFamily && root.iconFontFamily.length > 0 ? root.iconFontFamily : "JetBrainsMono Nerd Font"
-                    font.pixelSize: 36
+                    font.family: root.iconFontFamily
+                    font.pixelSize: (root.weatherService && root.weatherService.isError) ? 36 : Math.round(36 * ShellFonts.weatherGlyphScale)
                     Layout.alignment: Qt.AlignHCenter
                 }
 
@@ -350,7 +350,7 @@ FocusScope {
                                 Text {
                                     text: "\uf2c9" // nf-fa-thermometer_half
                                     color: "#f18d41"
-                                    font.family: root.iconFontFamily && root.iconFontFamily.length > 0 ? root.iconFontFamily : "JetBrainsMono Nerd Font"
+                                    font.family: root.iconFontFamily
                                     font.pixelSize: 12
                                 }
 
@@ -397,7 +397,7 @@ FocusScope {
                                 Text {
                                     text: "\uf043" // nf-fa-tint
                                     color: "#5f99fa"
-                                    font.family: root.iconFontFamily && root.iconFontFamily.length > 0 ? root.iconFontFamily : "JetBrainsMono Nerd Font"
+                                    font.family: root.iconFontFamily
                                     font.pixelSize: 12
                                 }
 
@@ -444,8 +444,8 @@ FocusScope {
                                 Text {
                                     text: "\ue321" // wi-strong-wind
                                     color: "#54e04b"
-                                    font.family: root.iconFontFamily && root.iconFontFamily.length > 0 ? root.iconFontFamily : "JetBrainsMono Nerd Font"
-                                    font.pixelSize: 13
+                                    font.family: root.iconFontFamily
+                                    font.pixelSize: Math.round(13 * ShellFonts.weatherGlyphScale)
                                 }
 
                                 Text {
@@ -491,8 +491,8 @@ FocusScope {
                                 Text {
                                     text: "\ue30d" // wi-day-sunny
                                     color: "#f4c542"
-                                    font.family: root.iconFontFamily && root.iconFontFamily.length > 0 ? root.iconFontFamily : "JetBrainsMono Nerd Font"
-                                    font.pixelSize: 12
+                                    font.family: root.iconFontFamily
+                                    font.pixelSize: Math.round(12 * ShellFonts.weatherGlyphScale)
                                 }
 
                                 Text {
@@ -543,8 +543,8 @@ FocusScope {
                                 Text {
                                     text: "\ue30c" // wi-sunrise
                                     color: "#ffcd58"
-                                    font.family: root.iconFontFamily && root.iconFontFamily.length > 0 ? root.iconFontFamily : "JetBrainsMono Nerd Font"
-                                    font.pixelSize: 14
+                                    font.family: root.iconFontFamily
+                                    font.pixelSize: Math.round(14 * ShellFonts.weatherGlyphScale)
                                 }
                                 Text {
                                     text: (root.weatherService && root.weatherService.sunrise.length > 0) ? root.weatherService.sunrise : "--"
@@ -561,8 +561,8 @@ FocusScope {
                                 Text {
                                     text: "\ue301" // wi-sunset
                                     color: "#ff904d"
-                                    font.family: root.iconFontFamily && root.iconFontFamily.length > 0 ? root.iconFontFamily : "JetBrainsMono Nerd Font"
-                                    font.pixelSize: 14
+                                    font.family: root.iconFontFamily
+                                    font.pixelSize: Math.round(14 * ShellFonts.weatherGlyphScale)
                                 }
                                 Text {
                                     text: (root.weatherService && root.weatherService.sunset.length > 0) ? root.weatherService.sunset : "--"

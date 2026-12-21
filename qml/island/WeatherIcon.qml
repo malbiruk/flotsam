@@ -55,10 +55,8 @@ Item {
         text: root.resolvedGlyph
         textFormat: Text.PlainText
         color: root.iconColor
-        font.family: root.iconFontFamily && root.iconFontFamily.length > 0
-            ? root.iconFontFamily
-            : "JetBrainsMono Nerd Font"
-        font.pixelSize: Math.round(root.iconSize)
+        font.family: root.iconFontFamily
+        font.pixelSize: Math.round(root.iconSize * ShellFonts.weatherGlyphScale)
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter
     }

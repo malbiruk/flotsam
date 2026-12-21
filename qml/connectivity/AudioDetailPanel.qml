@@ -635,6 +635,7 @@ Item {
                             font.pixelSize: 11
                             font.family: root.textFontFamily
                             font.weight: Font.Medium
+                            font.features: ({ "tnum": 1 })
                         }
 
                         // Mute button

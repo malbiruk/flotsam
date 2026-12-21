@@ -41,6 +41,7 @@ Row {
         font.pixelSize: root.fontPixelSize
         font.family: root.textFontFamily
         font.weight: Font.DemiBold
+        font.features: ({ "tnum": 1 })
         anchors.verticalCenter: parent.verticalCenter
     }
 

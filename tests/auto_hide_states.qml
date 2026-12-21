@@ -363,6 +363,71 @@ ShellRoot {
         return found;
     }
 
+    // Checks every visible, non-transparent text item: icon-family ones hold no letter or digit and draw in Symbols
+    // Nerd Font; all others hold no icon and ask for and draw in Inter. Each of `kinds` ("icon", "text", "input") must
+    // match at least one item.
+    function checkFonts(what, kinds) {
+        // The private-use code points: U+E000 to U+F8FF, and planes 15 and 16 as surrogate pairs.
+        const icon = /[\uE000-\uF8FF]|[\uDB80-\uDBFF][\uDC00-\uDFFF]/g;
+        // A letter has a case.
+        const hasLetterOrDigit = text => /[0-9]/.test(text) || text.toUpperCase() !== text.toLowerCase();
+        const described = item => "\"" + String(item.text).replace(icon, character => "\\u" + character.codePointAt(0).toString(16))
+            .slice(0, 40) + "\" (" + item.font.family + ", drawn in " + drawnFamily(item) + ")";
+        const lettersInIcons = [], iconsElsewhere = [], iconsInText = [], textElsewhere = [];
+        const checked = { icon: 0, text: 0, input: 0 };
+        const walk = item => {
+            if (!item.visible || item.opacity === 0)
+                return;
+            // A view makes its rows when the window lays it out, which this hidden window never does.
+            if (item instanceof ListView || item instanceof GridView)
+                item.forceLayout();
+            if (item instanceof Text || item instanceof TextInput || item instanceof TextEdit) {
+                const text = String(item.text);
+                const hasIcon = text.search(icon) !== -1;
+                if (!(item instanceof Text))
+                    checked.input++;
+                if (item.font.family === island.iconFontFamily) {
+                    if (hasLetterOrDigit(text))
+                        lettersInIcons.push(described(item));
+                    if (hasIcon) {
+                        checked.icon++;
+                        if (drawnFamily(item) !== "Symbols Nerd Font")
+                            iconsElsewhere.push(described(item));
+                    }
+                } else {
+                    if (text.trim() !== "")
+                        checked.text++;
+                    if (hasIcon)
+                        iconsInText.push(described(item));
+                    // With no other font here, one that sets no family draws in Inter too.
+                    if (item.font.family !== "Inter" || drawnFamily(item) !== "Inter")
+                        textElsewhere.push(described(item));
+                }
+            }
+            Array.from(item.children).forEach(walk);
+        };
+        let top = watch().container;
+        while (top.parent)
+            top = top.parent;
+        walk(top);
+        check(lettersInIcons.length === 0, what + ": icon Texts hold no letter or digit: " + lettersInIcons.join(", "));
+        check(iconsElsewhere.length === 0, what + ": icons draw in Symbols Nerd Font: " + iconsElsewhere.join(", "));
+        check(iconsInText.length === 0, what + ": text holds no icon: " + iconsInText.join(", "));
+        check(textElsewhere.length === 0, what + ": text asks for and draws in Inter: " + textElsewhere.join(", "));
+        check(kinds.every(kind => checked[kind] > 0), what + ": checked at least one of " + kinds.join(", ") + ", "
+            + JSON.stringify(checked));
+    }
+
+    // The family the item draws in. TextInput and TextEdit have no fontInfo.
+    function drawnFamily(item) {
+        if (item instanceof Text)
+            return item.fontInfo.family;
+        const probe = fontProbe.createObject(null, { font: item.font });
+        const family = probe.fontInfo.family;
+        probe.destroy();
+        return family;
+    }
+
     function outlineIsTarget() {
         return Qt.colorEqual(capsule().outlineColor, capsule().targetOutlineColor);
     }
@@ -2205,6 +2270,62 @@ ShellRoot {
                 }
             }],
         ],
+        // Run with none of the machine's fonts; the glance has icons beside text, the clipboard a search field.
+        "fonts": [
+            [300, () => {
+                const families = Qt.fontFamilies();
+                check(families.indexOf("Symbols Nerd Font") !== -1 && families.indexOf("Inter") !== -1,
+                    "Symbols Nerd Font and Inter loaded, the families are " + JSON.stringify(families));
+                media().activePlayer = playing("A somewhat longer first track");
+            }],
+            [600, () => {
+                check(watch().container.islandState === "normal" && resting().musicText !== "", "at rest with music");
+                checkFonts("at rest with music", ["icon", "text"]);
+                media().activePlayer = null;
+                volume();
+            }],
+            [600, () => {
+                check(watch().container.islandState === "split", "the volume display");
+                checkFonts("the volume display", ["icon", "text"]);
+                notify(0);
+            }],
+            [600, () => {
+                check(popupIs(7, "Hello"), "a popup");
+                checkFonts("a popup", ["icon", "text"]);
+                island.removeNotification(7);
+                island.toggleControlCenterWindow();
+            }],
+            [600, () => {
+                check(watch().container.islandState === "control_center", "the control center");
+                checkFonts("the control center", ["icon", "text"]);
+                island.toggleControlCenterWindow();
+                island.presentNotificationRecord({ id: 11, appName: "Test", summary: "Quiet", body: "A row in the list" }, "history");
+                island.toggleNotificationCenterWindow();
+            }],
+            [600, () => {
+                check(watch().container.islandState === "notification_center", "the notification list");
+                checkFonts("the notification list", ["icon", "text"]);
+                island.toggleNotificationCenterWindow();
+                island.shellRootController = dictation;
+                startDictation();
+            }],
+            [600, () => {
+                check(dictationShows(), "dictation");
+                checkFonts("dictation", ["icon", "text"]);
+                endDictation();
+                island.toggleGlanceWindow();
+            }],
+            [600, () => {
+                check(watch().container.islandState === "glance", "the glance");
+                checkFonts("the glance", ["icon", "text"]);
+                island.toggleGlanceWindow();
+                island.toggleClipboardWindow();
+            }],
+            [600, () => {
+                check(watch().container.islandState === "clipboard", "the clipboard");
+                checkFonts("the clipboard", ["text", "input"]);
+            }],
+        ],
     })
 
     FileView {
@@ -2227,6 +2348,11 @@ ShellRoot {
         property real dictationStartedAtMs: 0
         property int dictationLimitSecs: 0
         property real dictationFinalSecs: 0
+    }
+
+    Component {
+        id: fontProbe
+        Text {}
     }
 
     DynamicIslandWindow {

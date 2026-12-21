@@ -28,7 +28,7 @@ FocusScope {
     Component.onCompleted: notificationCenter.forceActiveFocus()
 
     property var notificationModel: null
-    property string iconFontFamily: userConfig.iconFontFamily
+    property string iconFontFamily: ShellFonts.iconFamily
     property string textFontFamily: userConfig.textFontFamily
     property string heroFontFamily: userConfig.heroFontFamily
 

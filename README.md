@@ -99,12 +99,12 @@ By default the island slides away while a window covers it, on driftwm. On other
 Everything is in flotsam Settings, which opens from the launcher or with `flotsam-settings`. Changes apply at once. It writes `~/.config/flotsam/userconfig.json`, which
 can also be edited by hand. Comments in it are lost at the next save.
 
-[Settings](docs/settings.md) has the hiding modes, colors, the caffeine button, the charge limit and power modes.
+[Settings](docs/settings.md) has the hiding modes, fonts and size, colors, the caffeine button, the charge limit and power modes.
 
 ## Documentation
 
 - [Install](docs/install.md): the installer's options, if the service doesn't start, what a removal asks and leaves
-- [Settings](docs/settings.md): when the island hides, colors, caffeine button, charge limit, power modes
+- [Settings](docs/settings.md): when the island hides, fonts and size, colors, caffeine button, charge limit, power modes
 - [Compositors](docs/compositors.md): the protocols it needs, the optional tools, which screen shows a panel
 - [Privacy](docs/privacy.md): what goes online, and what is kept on disk
 - [Performance](docs/performance.md): memory and CPU next to other shells

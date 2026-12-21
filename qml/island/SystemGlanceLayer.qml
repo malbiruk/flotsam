@@ -199,34 +199,61 @@ FocusScope {
                     }
 
                     Row {
+                        id: systemRow
                         width: parent.width
                         spacing: 6
 
-                        Text {
-                            id: uptimeText
-                            text: "\uf017 " + (SystemGlance.uptimeText || "0m")
-                            textFormat: Text.PlainText
-                            color: StyleTokens.textMuted
-                            font.family: root.iconFontFamily
-                            font.pixelSize: 10
+                        Row {
+                            id: uptimeRow
+                            spacing: 4
+
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: "\uf017"
+                                color: StyleTokens.textMuted
+                                font.family: root.iconFontFamily
+                                font.pixelSize: 10
+                            }
+
+                            Text {
+                                text: SystemGlance.uptimeText || "0m"
+                                textFormat: Text.PlainText
+                                color: StyleTokens.textMuted
+                                font.family: root.textFontFamily
+                                font.pixelSize: 10
+                            }
                         }
 
                         Text {
                             id: uptimeDot
                             text: "•"
                             color: StyleTokens.textMuted
+                            font.family: root.textFontFamily
                             font.pixelSize: 8
                             anchors.verticalCenter: parent.verticalCenter
                         }
 
-                        Text {
-                            text: "\uf17c " + (SystemGlance.kernelRelease || "Linux")
-                            textFormat: Text.PlainText
-                            color: StyleTokens.textMuted
-                            font.family: root.iconFontFamily
-                            font.pixelSize: 10
-                            width: Math.max(0, parent.width - uptimeText.implicitWidth - uptimeDot.implicitWidth - 12)
-                            elide: Text.ElideRight
+                        Row {
+                            spacing: 4
+
+                            Text {
+                                id: kernelIcon
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: "\uf17c"
+                                color: StyleTokens.textMuted
+                                font.family: root.iconFontFamily
+                                font.pixelSize: 10
+                            }
+
+                            Text {
+                                text: SystemGlance.kernelRelease || "Linux"
+                                textFormat: Text.PlainText
+                                color: StyleTokens.textMuted
+                                font.family: root.textFontFamily
+                                font.pixelSize: 10
+                                width: Math.max(0, systemRow.width - uptimeRow.width - uptimeDot.implicitWidth - kernelIcon.implicitWidth - 16)
+                                elide: Text.ElideRight
+                            }
                         }
                     }
                 }
@@ -365,6 +392,7 @@ FocusScope {
                                 font.family: root.textFontFamily
                                 font.pixelSize: 9
                                 font.weight: Font.Bold
+                                font.features: ({ "tnum": 1 })
                                 color: (SystemGlance.cpuTemperature || 0) >= 80 ? StyleTokens.danger
                                     : ((SystemGlance.cpuTemperature || 0) >= 65 ? StyleTokens.warning : StyleTokens.success)
                             }
@@ -381,6 +409,7 @@ FocusScope {
                             font.family: root.heroFontFamily
                             font.pixelSize: 18
                             font.weight: Font.Bold
+                            font.features: ({ "tnum": 1 })
                             color: StyleTokens.textPrimaryBright
                         }
 
@@ -480,6 +509,7 @@ FocusScope {
                                 font.family: root.textFontFamily
                                 font.pixelSize: 9
                                 font.weight: Font.Bold
+                                font.features: ({ "tnum": 1 })
                                 color: "#af52de"
                             }
                         }
@@ -497,6 +527,7 @@ FocusScope {
                             font.family: root.heroFontFamily
                             font.pixelSize: 14
                             font.weight: Font.Bold
+                            font.features: ({ "tnum": 1 })
                             color: StyleTokens.textPrimaryBright
                         }
 
@@ -509,6 +540,7 @@ FocusScope {
                             font.family: root.textFontFamily
                             font.pixelSize: 10
                             font.weight: Font.DemiBold
+                            font.features: ({ "tnum": 1 })
                             color: StyleTokens.textSecondary
                         }
                     }
@@ -627,6 +659,7 @@ FocusScope {
                                 font.family: root.heroFontFamily
                                 font.pixelSize: 12
                                 font.weight: Font.DemiBold
+                                font.features: ({ "tnum": 1 })
                                 color: StyleTokens.textPrimaryBright
                             }
                         }
@@ -646,6 +679,7 @@ FocusScope {
                                 font.family: root.heroFontFamily
                                 font.pixelSize: 12
                                 font.weight: Font.DemiBold
+                                font.features: ({ "tnum": 1 })
                                 color: StyleTokens.textPrimaryBright
                             }
                         }

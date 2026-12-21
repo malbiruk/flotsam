@@ -13,6 +13,16 @@ With Stay for Music and Battery on, the island stays while it shows music or the
 
 Notifications, volume and brightness, and open panels show above fullscreen windows. With Show over Fullscreen on, the resting island does too.
 
+## Fonts and size
+
+flotsam ships Inter and the Nerd Fonts symbols font and uses them by default, whatever fonts the machine has. Text, Headings and Clock can be any installed
+font, or the system font, `Sans Serif`: fontconfig's default sans-serif font (Noto Sans on Fedora), not the desktop's interface font.
+
+Text Size sets the clock and song title on the island, the volume, brightness and other displays that pop up on it, dictation, the player and timer, and the
+tray menu. The icons of those displays and of dictation grow with it, and so does the width of a collapsed notification popup. Everything else has a fixed size.
+
+The island's height includes its 2 px border.
+
 ## Colors
 
 flotsam reads `~/.config/flotsam/colors.json` and follows changes to it. Matugen, pywal and similar tools can write it from a template: plain JSON with Material

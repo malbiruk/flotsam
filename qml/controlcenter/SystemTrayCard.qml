@@ -119,7 +119,7 @@ Item {
                 text: "\uf115"
                 color: StyleTokens.textDisabled
                 font.pixelSize: 12
-                font.family: userConfig.iconFontFamily
+                font.family: ShellFonts.iconFamily
             }
 
             Text {

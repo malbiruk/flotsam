@@ -1341,6 +1341,8 @@ Scope {
         // islandOutputs limits the islands to the named outputs, and with them every popup, OSD
         // and notification. When none of them is connected, every output gets one.
         model: {
+            // Registers flotsam's fonts before the windows exist: TextMetrics doesn't follow fonts added later.
+            ShellFonts.textFamily;
             const screens = Quickshell.screens;
             const wanted = UserConfig.islandOutputs;
             const matched = [];

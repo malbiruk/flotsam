@@ -223,7 +223,7 @@ Item {
                             textFormat: Text.PlainText
                             color: entryRow.labelColor
                             font.pixelSize: root.fontSize
-                            font.family: UserConfig.iconFontFamily
+                            font.family: ShellFonts.iconFamily
                         }
 
                         Image {

@@ -1,7 +1,10 @@
 <RCC>
     <qresource prefix="/">
         <file>Main.qml</file>
-        <file>RES/InterVariable.ttf</file>
+        <file alias="RES/Inter-Regular.ttf">../fonts/Inter-Regular.ttf</file>
+        <file alias="RES/Inter-Medium.ttf">../fonts/Inter-Medium.ttf</file>
+        <file alias="RES/Inter-SemiBold.ttf">../fonts/Inter-SemiBold.ttf</file>
+        <file alias="RES/Inter-Bold.ttf">../fonts/Inter-Bold.ttf</file>
         <file>RES/Lora-Regular.ttf</file>
     </qresource>
 </RCC>

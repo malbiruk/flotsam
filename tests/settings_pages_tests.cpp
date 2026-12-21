@@ -214,10 +214,9 @@ private slots:
     void everySettingHasARow()
     {
         const QStringList noSettings{QStringLiteral("userConfigPath"), QStringLiteral("configDir"), QStringLiteral("configError")};
-        // Left out on purpose: two that change nothing in the island, and the buttons, which the click rows write.
-        const QStringList leftOut{QStringLiteral("titleFontSize"), QStringLiteral("dynamicBatteryColorEnabled"),
-                                  QStringLiteral("dynamicIslandPrimaryButton"), QStringLiteral("dynamicIslandSecondaryButton"),
-                                  QStringLiteral("dynamicIslandMiddleButton")};
+        // Left out on purpose: one that changes nothing in the island, and the buttons, which the click rows write.
+        const QStringList leftOut{QStringLiteral("dynamicBatteryColorEnabled"), QStringLiteral("dynamicIslandPrimaryButton"),
+                                  QStringLiteral("dynamicIslandSecondaryButton"), QStringLiteral("dynamicIslandMiddleButton")};
         QStringList read;
         const QMetaObject &island = UserConfigBackend::staticMetaObject;
         for (int i = island.propertyOffset(); i < island.propertyCount(); ++i)

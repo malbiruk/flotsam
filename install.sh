@@ -1170,6 +1170,8 @@ build_flotsam() {
   run sudo cmake --install "$build_dir"
   if ((!DRY_RUN)); then
     remove_obsolete_manifest_files "$previous_manifest" "$build_dir/install_manifest.txt"
+    # Earlier versions installed the icon font here.
+    remove_empty_directories "$PREFIX/share/fonts/flotsam"
   fi
   run sudo install -d -m 0755 "$STATE_DIR"
   run sudo install -m 0644 "$build_dir/install_manifest.txt" "$INSTALL_MANIFEST"

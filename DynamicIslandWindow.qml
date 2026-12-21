@@ -379,13 +379,11 @@ PanelWindow {
             return WlrKeyboardFocus.Exclusive;
         return WlrKeyboardFocus.None;
     }
-    readonly property string iconFontFamily: userConfig.iconFontFamily
+    readonly property string iconFontFamily: ShellFonts.iconFamily
     readonly property string textFontFamily: userConfig.textFontFamily
     readonly property string heroFontFamily: userConfig.heroFontFamily
     readonly property string timeFontFamily: userConfig.timeFontFamily
     readonly property int bodyFontSize: userConfig.bodyFontSize
-    readonly property int titleFontSize: userConfig.titleFontSize
-    readonly property int iconFontSize: userConfig.iconFontSize
     readonly property string defaultSplitIcon: "\ud83c\udfa7"
     readonly property string notificationStatusIcon: "\uf0f3"
     readonly property int dynamicIslandAcceptedButtons: userConfig.mouseButtonsMask([
@@ -3552,7 +3550,7 @@ PanelWindow {
                 anchors.horizontalCenterOffset: -1
                 text: "󰔛"
                 color: StyleTokens.textPrimary
-                font.pixelSize: root.iconFontSize - 1
+                font.pixelSize: 17
                 font.family: root.iconFontFamily
                 font.weight: Font.DemiBold
                 horizontalAlignment: Text.AlignHCenter

@@ -303,6 +303,67 @@ private slots:
         QCOMPARE(runtime.islandWidth(), 80);
     }
 
+    void removedFontKeysLoadWithoutAWarning() {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        qputenv("XDG_CONFIG_HOME", directory.path().toUtf8());
+        QVERIFY(writeConfig(directory.path(),
+            "{\"titleFontSize\": 22, \"iconFontSize\": 20, \"iconFontFamily\": \"JetBrainsMono Nerd Font\","
+            " \"dynamicBatteryColorEnabled\": true}"));
+        QTest::failOnWarning(QRegularExpression(QStringLiteral(".*")));
+
+        UserConfigBackend runtime;
+        QCOMPARE(runtime.configError(), QString());
+    }
+
+    void removedFontKeysStayInTheFileOnSave() {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        qputenv("XDG_CONFIG_HOME", directory.path().toUtf8());
+        QVERIFY(writeConfig(directory.path(),
+            "{\"titleFontSize\": 22, \"iconFontSize\": 20, \"iconFontFamily\": \"JetBrainsMono Nerd Font\"}"));
+
+        UserConfigBackend runtime;
+        runtime.setDoNotDisturb(true);
+        Backend settings;
+        QVERIFY(settings.save(settings.userConfig()));
+
+        QFile file(directory.path() + "/flotsam/userconfig.json");
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const QJsonObject saved = QJsonDocument::fromJson(file.readAll()).object();
+        QCOMPARE(saved.value("titleFontSize").toInt(), 22);
+        QCOMPARE(saved.value("iconFontSize").toInt(), 20);
+        QCOMPARE(saved.value("iconFontFamily").toString(), QStringLiteral("JetBrainsMono Nerd Font"));
+    }
+
+    void removedFontKeysAreNotProperties() {
+        const QMetaObject &meta = UserConfigBackend::staticMetaObject;
+        for (const char *name : {"titleFontSize", "iconFontSize", "iconFontFamily"})
+            QVERIFY2(meta.indexOfProperty(name) < 0, name);
+    }
+
+    void systemFontFamilyReadsBackUnchanged() {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        qputenv("XDG_CONFIG_HOME", directory.path().toUtf8());
+        QVERIFY(writeConfig(directory.path(), "{\"textFontFamily\": \"Sans Serif\"}"));
+
+        UserConfigBackend runtime;
+        QCOMPARE(runtime.textFontFamily(), QStringLiteral("Sans Serif"));
+    }
+
+    void fontDefaultsWithNoFile() {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        qputenv("XDG_CONFIG_HOME", directory.path().toUtf8());
+
+        UserConfigBackend runtime;
+        QCOMPARE(runtime.textFontFamily(), QStringLiteral("Inter"));
+        QCOMPARE(runtime.heroFontFamily(), QStringLiteral("Inter"));
+        QCOMPARE(runtime.timeFontFamily(), QStringLiteral("Inter"));
+        QCOMPARE(runtime.bodyFontSize(), 14);
+    }
+
     void islandHeightAndReservedSpaceDefaults() {
         QTemporaryDir directory;
         QVERIFY(directory.isValid());

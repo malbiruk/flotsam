@@ -30,7 +30,7 @@ Item {
     property string timeTotal: "0:00"
     property real trackProgress: 0
     property var activePlayer: null
-    property string iconFontFamily: userConfig.iconFontFamily
+    property string iconFontFamily: ShellFonts.iconFamily
     property string textFontFamily: userConfig.textFontFamily
     property int timerSelectedHours: 0
     property int timerSelectedMinutes: 5
@@ -386,6 +386,7 @@ Item {
                             font.pixelSize: userConfig.bodyFontSize - 4
                             font.family: textFontFamily
                             font.weight: Font.Medium
+                            font.features: ({ "tnum": 1 })
                         }
 
                         Rectangle {
@@ -421,6 +422,7 @@ Item {
                             font.pixelSize: userConfig.bodyFontSize - 4
                             font.family: textFontFamily
                             font.weight: Font.Medium
+                            font.features: ({ "tnum": 1 })
                         }
                     }
 
@@ -774,6 +776,7 @@ Item {
                     font.pixelSize: timerRoot.displaySeconds >= 3600 ? timerRoot.userConfig.bodyFontSize + 2 : timerRoot.userConfig.bodyFontSize + 8
                     font.family: timerRoot.textFontFamily
                     font.weight: Font.DemiBold
+                    font.features: ({ "tnum": 1 })
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
                 }

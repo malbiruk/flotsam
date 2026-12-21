@@ -109,42 +109,27 @@ PagePanel {
             title: "Text"
             help: "Font of most text"
             keyName: "textFontFamily"
-            placeholder: "Sans Serif"
+            placeholder: "flotsam's font"
         }
 
         TextRow {
             title: "Headings"
-            help: "Font of titles"
+            help: "Font of titles and big numbers"
             keyName: "heroFontFamily"
-            placeholder: "Sans Serif"
+            placeholder: "flotsam's font"
         }
 
         TextRow {
             title: "Clock"
             help: "Font of the time on the island"
             keyName: "timeFontFamily"
-            placeholder: "Sans Serif"
-        }
-
-        TextRow {
-            title: "Icons"
-            help: "Font of the icons. It has to be a Nerd Font, which contains them."
-            keyName: "iconFontFamily"
-            placeholder: "JetBrainsMono Nerd Font"
+            placeholder: "flotsam's font"
         }
 
         NumberRow {
             title: "Text Size"
-            help: "Size of the time, song titles and other text on the island"
+            help: "Size of the clock and song title on the island, the displays that pop up on it and dictation (icons too), the player and timer, and the tray menu"
             keyName: "bodyFontSize"
-            maximum: 200
-            unit: "px"
-        }
-
-        NumberRow {
-            title: "Icon Size"
-            help: "Size of larger icons, such as the one shown when the volume changes"
-            keyName: "iconFontSize"
             maximum: 200
             unit: "px"
         }

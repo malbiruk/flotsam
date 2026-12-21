@@ -192,7 +192,7 @@ private slots:
         m_engine.addImportPath(QStringLiteral(BUILD_DIR));
         // The island provides this; the layer reads its fonts from it.
         m_engine.rootContext()->setContextProperty(QStringLiteral("userConfig"),
-            QVariantMap{{"iconFontFamily", ""}, {"textFontFamily", ""}, {"heroFontFamily", ""}});
+            QVariantMap{{"textFontFamily", ""}, {"heroFontFamily", ""}});
 
         QQmlComponent modelComponent(&m_engine);
         modelComponent.setData(kModel, QUrl());

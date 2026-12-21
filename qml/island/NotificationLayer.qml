@@ -23,7 +23,7 @@ Item {
     property bool expanded: false
     property var configSource: null
     readonly property var activeConfig: configSource || userConfig
-    property string iconFontFamily: activeConfig.iconFontFamily
+    property string iconFontFamily: ShellFonts.iconFamily
     property string textFontFamily: activeConfig.textFontFamily
     property string heroFontFamily: activeConfig.heroFontFamily
 
@@ -890,6 +890,7 @@ Item {
                             textFormat: Text.PlainText
                             text: "•"
                             color: StyleTokens.textMuted
+                            font.family: root.textFontFamily
                             font.pixelSize: 10
                             anchors.verticalCenter: parent.verticalCenter
                         }

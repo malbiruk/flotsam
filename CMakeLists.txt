@@ -330,6 +330,18 @@ if(BUILD_TESTING)
     add_test(NAME icon_font COMMAND icon_font_tests)
     set_tests_properties(icon_font PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+    # The fonts IslandBackend loads, with IslandBackend from the build and none of the machine's fonts.
+    add_executable(shell_fonts_tests tests/shell_fonts_tests.cpp)
+    target_link_libraries(shell_fonts_tests PRIVATE Qt6::Gui Qt6::Qml Qt6::Test)
+    target_compile_definitions(shell_fonts_tests PRIVATE
+        SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
+        BUILD_DIR="${CMAKE_CURRENT_BINARY_DIR}"
+    )
+    add_dependencies(shell_fonts_tests IslandBackendplugin)
+    add_test(NAME shell_fonts COMMAND shell_fonts_tests)
+    set_tests_properties(shell_fonts PROPERTIES ENVIRONMENT
+        "QT_QPA_PLATFORM=offscreen;FONTCONFIG_FILE=${CMAKE_CURRENT_SOURCE_DIR}/tests/empty-fonts.conf")
+
     add_executable(text_format_tests tests/text_format_tests.cpp)
     target_link_libraries(text_format_tests PRIVATE Qt6::Core Qt6::Test)
     target_compile_definitions(text_format_tests PRIVATE SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
@@ -426,6 +438,8 @@ qt_add_qml_module(IslandBackend
         backend/NotificationActivation.cpp
         backend/OverlayRemap.h
         backend/OverlayRemap.cpp
+        backend/ShellFonts.h
+        backend/ShellFonts.cpp
         ${COVER_SOURCES}
         "${XDG_ACTIVATION_HEADER}"
         "${XDG_ACTIVATION_CODE}"
@@ -441,6 +455,16 @@ set_target_properties(IslandBackendplugin PROPERTIES
 target_include_directories(IslandBackend PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/backend
     ${CMAKE_CURRENT_BINARY_DIR}/wayland
+)
+
+# ShellFonts registers these; loading the library makes them available as :/flotsam/fonts/<file>.
+# Uncompressed, as Qt reads them in place.
+qt_add_resources(IslandBackend "shell_fonts"
+    PREFIX /flotsam/fonts
+    BASE fonts
+    OPTIONS -no-compress
+    FILES fonts/SymbolsNerdFont-Regular.ttf fonts/Inter-Regular.ttf fonts/Inter-Medium.ttf fonts/Inter-SemiBold.ttf
+        fonts/Inter-Bold.ttf
 )
 
 target_link_libraries(IslandBackend PRIVATE
@@ -503,14 +527,10 @@ install(PROGRAMS scripts/cliphist-helper.sh
     DESTINATION ${CMAKE_INSTALL_DATADIR}/flotsam/scripts
 )
 
-# Icons fall back to this font when the configured icon font is missing.
-install(FILES fonts/SymbolsNerdFont-Regular.ttf fonts/LICENSE DESTINATION ${CMAKE_INSTALL_DATADIR}/fonts/flotsam)
-
 # flotsam's licence and those of the bundled parts.
 install(FILES LICENSE licenses/Inter-OFL.txt licenses/Lora-OFL.txt licenses/LyricsMPRIS-Rust-MIT.txt
-    licenses/Apache-2.0.txt licenses/SymbolsNerdFont-glyph-sets.txt
+    licenses/Apache-2.0.txt licenses/SymbolsNerdFont-glyph-sets.txt licenses/SymbolsNerdFont-MIT.txt
     DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/flotsam)
-install(FILES fonts/LICENSE DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/flotsam RENAME SymbolsNerdFont-MIT.txt)
 
 # Install desktop entry
 install(FILES flotsam.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)

@@ -14,6 +14,9 @@ import subprocess
 import sys
 import tempfile
 
+# A fontconfig with no fonts: what draws is the fonts flotsam loads.
+EMPTY_FONTS = Path(__file__).resolve().parent / "empty-fonts.conf"
+
 CASES = [
     ("smart", {}, {"COVER_SOURCE": "1"}),
     ("smart-stay", {"islandAutoHideKeepActivities": True, "islandBatteryMode": "never"}, {"COVER_SOURCE": "1"}),
@@ -82,6 +85,7 @@ CASES = [
     ("critical-behind-panel-dictation", {"islandAutoHideEnabled": False}, {}),
     ("critical-behind-panel-battery", {"islandAutoHideEnabled": False}, {}),
     ("critical-behind-panel-screens", {"islandAutoHideEnabled": False}, {}),
+    ("fonts", {"islandAutoHideEnabled": False}, {"FONTCONFIG_FILE": str(EMPTY_FONTS)}),
 ]
 
 
@@ -141,7 +145,11 @@ def run_cases(shell, directory, build, bus):
     settings = directory / "config" / "flotsam"
     settings.mkdir(parents=True)
     failures = []
+    # Optional: the names of the scenarios to run, separated by spaces.
+    only = os.environ.get("AUTOHIDE_ONLY", "").split()
     for scenario, config, extra in CASES:
+        if only and scenario not in only:
+            continue
         (settings / "userconfig.json").write_text(json.dumps({"islandAutoHideDelayMs": 300, **config}))
         env = os.environ.copy()
         env.update(

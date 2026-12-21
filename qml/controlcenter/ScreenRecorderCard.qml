@@ -153,6 +153,7 @@ Item {
                             font.pixelSize: 11
                             font.family: userConfig.textFontFamily
                             font.weight: Font.Medium
+                            font.features: ({ "tnum": 1 })
                             elide: Text.ElideRight
                         }
                     }
@@ -187,7 +188,7 @@ Item {
                             text: "\uf130"
                             color: root.isMicOn ? root.cardAccent : (micMouse.containsMouse ? StyleTokens.textPrimary : StyleTokens.textSecondary)
                             font.pixelSize: 13
-                            font.family: userConfig.iconFontFamily
+                            font.family: ShellFonts.iconFamily
                         }
 
                         MouseArea {
@@ -223,7 +224,7 @@ Item {
                             text: "\uf07b"
                             color: folderMouse.containsMouse ? root.cardAccent : StyleTokens.textSecondary
                             font.pixelSize: 13
-                            font.family: userConfig.iconFontFamily
+                            font.family: ShellFonts.iconFamily
                         }
 
                         MouseArea {

@@ -11,9 +11,10 @@ Item {
     readonly property var userConfig: UserConfig
 
     property string iconText: ""
-    property string iconFontFamily: userConfig.iconFontFamily
+    property string iconFontFamily: ShellFonts.iconFamily
     property string textFontFamily: userConfig.textFontFamily
     property string heroFontFamily: userConfig.heroFontFamily
+    readonly property int iconPixelSize: ShellFonts.iconSize(userConfig.bodyFontSize)
     // The host's cap on the capsule's width; only a result that long is elided.
     property real maximumWidth: Infinity
     // Levels 0..1, oldest first; a new array per column.
@@ -151,7 +152,7 @@ Item {
         text: iconText
         textFormat: Text.PlainText
         color: StyleTokens.textPrimary
-        font.pixelSize: userConfig.iconFontSize
+        font.pixelSize: root.iconPixelSize
         font.family: iconFontFamily
     }
 
@@ -161,7 +162,7 @@ Item {
         anchors.centerIn: micIcon
         width: 24
         height: 24
-        scale: userConfig.iconFontSize / 24
+        scale: root.iconPixelSize / 24
         visible: root.mode === "transcribing"
 
         Shape {
@@ -234,6 +235,7 @@ Item {
         font.family: root.heroFontFamily
         font.weight: Font.Bold
         font.letterSpacing: -0.35
+        font.features: ({ "tnum": 1 })
     }
 
     Item {
@@ -243,7 +245,7 @@ Item {
         anchors.right: clock.left
         anchors.rightMargin: 12
         anchors.verticalCenter: parent.verticalCenter
-        height: userConfig.iconFontSize
+        height: root.iconPixelSize
         visible: root.mode !== "result"
         clip: true
 
@@ -313,7 +315,7 @@ Item {
             id: checkIcon
             text: "\uf00c"
             color: StyleTokens.textPrimary
-            font.pixelSize: root.userConfig.iconFontSize
+            font.pixelSize: root.iconPixelSize
             font.family: root.iconFontFamily
             anchors.verticalCenter: parent.verticalCenter
         }

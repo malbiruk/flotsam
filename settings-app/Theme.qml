@@ -54,8 +54,14 @@ QtObject {
     readonly property string fontFamily: textFontFamily
 
     readonly property FontLoader textFont: FontLoader {
-        source: "qrc:/RES/InterVariable.ttf"
+        source: "qrc:/RES/Inter-Regular.ttf"
     }
+
+    readonly property list<FontLoader> textFontWeights: [
+        FontLoader { source: "qrc:/RES/Inter-Medium.ttf" },
+        FontLoader { source: "qrc:/RES/Inter-SemiBold.ttf" },
+        FontLoader { source: "qrc:/RES/Inter-Bold.ttf" }
+    ]
 
     readonly property FontLoader titleFont: FontLoader {
         source: "qrc:/RES/Lora-Regular.ttf"

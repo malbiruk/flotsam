@@ -517,14 +517,14 @@ def case_keyboard(s):
 
 def case_osd_over_popup(s):
     """A popup re-mapped over the fullscreen window, a volume key over it, then the same popup again: each shows and
-    stays shown for 1 s, 520, 248 and 520 px wide, and only the popup re-maps."""
+    stays shown for 1 s, 474, 248 and 474 px wide, and only the popup re-maps."""
     s.start_quickshell({})
     s.animate(True)
     s.fullscreen(True)
     s.check_hidden()
     mark = s.log_size()
-    for what, request, width in (("popup", ("notify", "6000"), 520), ("volume display", ("volume",), 248),
-                                 ("popup again", None, 520)):
+    for what, request, width in (("popup", ("notify", "6000"), 474), ("volume display", ("volume",), 248),
+                                 ("popup again", None, 474)):
         if request:
             asked_mark = s.log_size()
             s.ipc(*request)
