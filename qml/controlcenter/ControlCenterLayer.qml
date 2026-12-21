@@ -1795,8 +1795,8 @@ Item {
                                 && controlCenter.unreadNotificationCount > 0
                             anchors.top: parent.top
                             anchors.right: parent.right
-                            anchors.topMargin: 1
-                            anchors.rightMargin: 2
+                            anchors.topMargin: 2
+                            anchors.rightMargin: 3
                             width: 6
                             height: 6
                             radius: 3

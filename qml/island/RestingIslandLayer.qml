@@ -215,8 +215,8 @@ Item {
         Rectangle {
             anchors.top: parent.top
             anchors.right: parent.right
-            anchors.topMargin: 0
-            anchors.rightMargin: 1
+            anchors.topMargin: 1
+            anchors.rightMargin: 2
             width: 6
             height: 6
             radius: 3

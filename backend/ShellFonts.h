@@ -29,8 +29,8 @@ public:
     qreal wifiGlyphScale() const { return 16.61 / 20.77; }
     qreal powerGlyphScale() const { return 11.38 / 9.22; }
 
-    // The icons are drawn 15 % larger than the sizes the layouts were designed with.
-    static constexpr qreal iconScale = 1.15;
+    // Every icon's size relative to the size its layout was designed with.
+    static constexpr qreal iconScale = 1.0;
 
     Q_INVOKABLE int icon(qreal designedPx) const { return qRound(designedPx * iconScale); }
     // An icon beside text that follows Text Size: 18 px designed at the default 14 px.

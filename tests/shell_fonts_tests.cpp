@@ -144,10 +144,10 @@ private slots:
         QCOMPARE(read("UserConfig.islandHeight").toInt(), 32);
     }
 
-    void iconsDrawFifteenPercentLargerThanDesigned()
+    void iconsDrawAtTheirDesignedSize()
     {
-        QCOMPARE(read("ShellFonts.icon(18)").toInt(), 21);
-        QCOMPARE(read("ShellFonts.iconSize(14)").toInt(), 21);
+        QCOMPARE(read("ShellFonts.icon(18)").toInt(), 18);
+        QCOMPARE(read("ShellFonts.iconSize(14)").toInt(), 18);
     }
 };
 
