@@ -15,7 +15,8 @@ int main(int argc, char *argv[]) {
     qputenv("PATH", qgetenv("PATH") + ":/usr/sbin");
 
     QGuiApplication app(argc, argv);
-    Backend backend;
+    // Before Theme loads the app's own fonts, which the system may not have.
+    Backend backend(Backend::systemFontFamilies());
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty(QStringLiteral("backend"), &backend);
     engine.loadFromModule(QStringLiteral("FlotsamSettings"), QStringLiteral("Main"));

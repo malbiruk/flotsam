@@ -377,6 +377,11 @@ if(BUILD_TESTING)
     add_test(NAME settings_pages COMMAND settings_pages_tests)
     set_tests_properties(settings_pages PROPERTIES ENVIRONMENT
         "QT_QPA_PLATFORM=offscreen:configfile=${CMAKE_CURRENT_SOURCE_DIR}/tests/three_monitors.json;QT_QUICK_BACKEND=software")
+    # The font list from fixed fonts: a family from two foundries, and Inter installed as flotsam ships it.
+    add_test(NAME settings_pages_fonts COMMAND settings_pages_tests fontListHasEachFamilyOnce fontListOpensOnAClick
+        typingFiltersTheFontList fontListShowsTheCurrentFamily)
+    set_tests_properties(settings_pages_fonts PROPERTIES ENVIRONMENT
+        "QT_QPA_PLATFORM=offscreen:configfile=${CMAKE_CURRENT_SOURCE_DIR}/tests/three_monitors.json;QT_QUICK_BACKEND=software;FONTCONFIG_FILE=${CMAKE_CURRENT_SOURCE_DIR}/tests/two-foundries-fonts.conf")
 
     # The notification list in the notification center, with Quickshell's modules from tests/qml-stubs.
     add_executable(notification_list_tests tests/notification_list_tests.cpp)

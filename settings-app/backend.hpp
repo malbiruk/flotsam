@@ -27,9 +27,16 @@ class Backend final : public QObject {
     // power-profiles-daemon or tuned-ppd runs or can be started on the system bus. Looked up
     // once; the change signal comes when the lookup is done.
     Q_PROPERTY(bool hasPowerProfiles READ hasPowerProfiles NOTIFY hasPowerProfilesChanged)
+    Q_PROPERTY(QStringList installedFontFamilies READ installedFontFamilies CONSTANT)
+    Q_PROPERTY(QString shippedTextFamily READ shippedTextFamily CONSTANT)
 
 public:
-    explicit Backend(QObject *parent = nullptr);
+    explicit Backend(const QStringList &installedFontFamilies = {}, QObject *parent = nullptr);
+
+    // The system's font families, without the generic ones. Call it before the app loads fonts of its own.
+    static QStringList systemFontFamilies();
+    // Fontconfig's and Qt's names for a default font, such as "sans-serif" and "Sans Serif", in any case.
+    static const QStringList &genericFontFamilies();
 
     QString configDir() const;
     QString homeDirectory() const;
@@ -45,6 +52,10 @@ public:
     bool hasPowerProfiles() const;
     Q_INVOKABLE bool hasTlp() const;
     Q_INVOKABLE QString detectedPowerProfileDriver() const;
+    QStringList installedFontFamilies() const;
+    QString shippedTextFamily() const;
+    // Also true for the generic names.
+    Q_INVOKABLE bool fontInstalled(const QString &family) const;
 
 signals:
     void errorStringChanged();
@@ -68,4 +79,5 @@ private:
     QFileSystemWatcher m_watcher;
     QTimer m_reloadTimer;
     bool m_hasPowerProfiles = false;
+    QStringList m_installedFontFamilies;
 };

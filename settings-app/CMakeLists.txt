@@ -94,6 +94,7 @@ qt_add_qml_module(flotsam-settings
         ChoiceRow.qml
         NumberRow.qml
         TextRow.qml
+        FontRow.qml
         ToggleSwitch.qml
         ChoiceButtons.qml
         PushButton.qml

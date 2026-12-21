@@ -1,6 +1,7 @@
 #include "backend.hpp"
 #include "../common/ConfigDir.h"
 #include "../common/JsonComments.h"
+#include "../common/ShippedFonts.h"
 
 #include <QClipboard>
 #include <QDBusConnection>
@@ -8,14 +9,18 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QFontDatabase>
 #include <QGuiApplication>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonParseError>
+#include <QRegularExpression>
 #include <QSaveFile>
 #include <QSettings>
 #include <QStandardPaths>
 #include <QVariant>
+
+#include <algorithm>
 
 namespace {
 constexpr auto colorSchemeKey = "appearance/colorScheme";
@@ -47,9 +52,10 @@ std::size_t QStringHash::operator()(const QString &key) const noexcept{
     return static_cast<std::size_t>(qHash(key));
 }
 
-Backend::Backend(QObject *parent)
+Backend::Backend(const QStringList &installedFontFamilies, QObject *parent)
     : QObject(parent)
     , m_userConfigPath(ConfigDir::path() + QStringLiteral("/userconfig.json"))
+    , m_installedFontFamilies(installedFontFamilies)
 {
     QSettings settings(configAppSettingsPath(), QSettings::IniFormat);
     m_colorScheme = normalizedColorScheme(
@@ -269,3 +275,42 @@ QString Backend::detectedPowerProfileDriver() const
     return QStringLiteral("none");
 }
 
+QStringList Backend::systemFontFamilies()
+{
+    const QRegularExpression foundry(QStringLiteral(" \\[[^\\]]*\\]$"));
+    QStringList families;
+    for (const QString &family : QFontDatabase::families()) {
+        if (!QFontDatabase::isPrivateFamily(family))
+            families << QString(family).remove(foundry);
+    }
+    families.removeIf([](const QString &family) { return genericFontFamilies().contains(family, Qt::CaseInsensitive); });
+    std::sort(families.begin(), families.end(),
+              [](const QString &a, const QString &b) { return a.compare(b, Qt::CaseInsensitive) < 0; });
+    families.erase(std::unique(families.begin(), families.end(),
+                               [](const QString &a, const QString &b) { return a.compare(b, Qt::CaseInsensitive) == 0; }),
+                   families.end());
+    return families;
+}
+
+const QStringList &Backend::genericFontFamilies()
+{
+    static const QStringList families{QStringLiteral("sans-serif"), QStringLiteral("sans"), QStringLiteral("serif"),
+                                      QStringLiteral("monospace"), QStringLiteral("mono"), QStringLiteral("system-ui"),
+                                      QStringLiteral("emoji"), QStringLiteral("Sans Serif")};
+    return families;
+}
+
+QStringList Backend::installedFontFamilies() const
+{
+    return m_installedFontFamilies;
+}
+
+QString Backend::shippedTextFamily() const
+{
+    return ShippedFonts::textFamily();
+}
+
+bool Backend::fontInstalled(const QString &family) const
+{
+    return m_installedFontFamilies.contains(family, Qt::CaseInsensitive) || genericFontFamilies().contains(family, Qt::CaseInsensitive);
+}

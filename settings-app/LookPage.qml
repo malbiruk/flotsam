@@ -105,25 +105,22 @@ PagePanel {
     SectionCard {
         title: "Fonts"
 
-        TextRow {
+        FontRow {
             title: "Text"
             help: "Font of most text"
             keyName: "textFontFamily"
-            placeholder: "flotsam's font"
         }
 
-        TextRow {
+        FontRow {
             title: "Headings"
             help: "Font of titles and big numbers"
             keyName: "heroFontFamily"
-            placeholder: "flotsam's font"
         }
 
-        TextRow {
+        FontRow {
             title: "Clock"
             help: "Font of the time on the island"
             keyName: "timeFontFamily"
-            placeholder: "flotsam's font"
         }
 
         NumberRow {
