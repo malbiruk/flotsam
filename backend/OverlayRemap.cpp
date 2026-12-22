@@ -1,5 +1,6 @@
 #include "OverlayRemap.h"
 
+#include <QCoreApplication>
 #include <QEvent>
 
 bool RemapDecision::setOverlay(bool overlay)
@@ -174,6 +175,10 @@ void OverlayRemap::run()
     });
     if (!remap)
         return;
+    // Quickshell deletes the hidden window only in a later turn, and until then its BackgroundEffect
+    // keeps that window's blur object for the new one. Delete it before the new one is made.
+    QQuickWindow *hidden = m_quickWindow;
     m_window->setProperty("visible", false);
+    QCoreApplication::sendPostedEvents(hidden, QEvent::DeferredDelete);
     m_window->setProperty("visible", true);
 }

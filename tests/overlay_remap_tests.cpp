@@ -285,22 +285,47 @@ private slots:
     }
 };
 
-// Stands in for the PanelWindow: re-mapping is visible going false, then true.
+// Stands in for the PanelWindow: re-mapping is visible going false, then true. Given an item it also
+// keeps a window around it as Quickshell does: hiding leaves the window to deleteLater, showing makes
+// a new one.
 class PanelStandIn : public QObject {
     Q_OBJECT
     Q_PROPERTY(bool visible READ visible WRITE setVisible)
 
 public:
+    ~PanelStandIn() override { delete window; }
+
     bool visible() const { return m_visible; }
     void setVisible(bool visible)
     {
         m_visible = visible;
         sets << visible;
+        if (!m_item)
+            return;
+        if (visible) {
+            hiddenWindowGone = !window;
+            makeWindow(m_item);
+        } else {
+            m_item->setParentItem(nullptr);
+            window->hide();
+            window->deleteLater();
+        }
+    }
+    void makeWindow(QQuickItem *item)
+    {
+        m_item = item;
+        window = new QQuickWindow;
+        window->resize(100, 100);
+        item->setParentItem(window->contentItem());
+        window->show();
     }
     QList<bool> sets;
+    QPointer<QQuickWindow> window;
+    bool hiddenWindowGone = false; // as it was when visible last turned true
 
 private:
     bool m_visible = true;
+    QQuickItem *m_item = nullptr;
 };
 
 class OverlayRemapWiringTests : public QObject {
@@ -376,6 +401,22 @@ private slots:
         // Queued: never inside the change of overlay.
         QVERIFY(scene.panel.sets.isEmpty());
         QTRY_COMPARE(scene.panel.sets, (QList<bool>{false, true}));
+    }
+
+    void theHiddenWindowIsGoneBeforeTheNewOneIsMade()
+    {
+        QQuickItem item;
+        PanelStandIn panel;
+        OverlayRemap remap;
+        panel.makeWindow(&item);
+        remap.setWindow(&panel);
+        remap.setItem(&item);
+        QVERIFY(QTest::qWaitForWindowExposed(panel.window));
+        panel.window->hide();
+        QTRY_VERIFY(!remap.exposed());
+        remap.setOverlay(true);
+        QTRY_COMPARE(panel.sets, (QList<bool>{false, true}));
+        QVERIFY(panel.hiddenWindowGone);
     }
 
     void remappingFromTheRemap()
