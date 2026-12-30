@@ -2,7 +2,7 @@ import QtQuick
 import Quickshell.Widgets
 import IslandBackend
 
-// The resting island: [cover - lyric/title - cava] [clock] [unread bell, battery]. The clock is kept at the
+// The resting island: [cover - lyric/title - cava] [clock] [bell, battery]. The clock is kept at the
 // island's anchor (the capsule's centre plus `centerShift`); the music section grows to its
 // left and the battery section to its right, so the capsule is asymmetric. Section widths are
 // exposed for the capsule geometry and stay valid while the layer is hidden.
@@ -28,6 +28,8 @@ Item {
     property bool batteryCharging: false
 
     property bool unreadVisible: false
+    property bool doNotDisturb: false
+    readonly property bool bellVisible: unreadVisible || doNotDisturb
 
     property bool showCondition: true
     // False: shown and hidden at once.
@@ -48,7 +50,7 @@ Item {
     readonly property real musicContentWidth: coverSize + innerSpacing + musicTitle.width + innerSpacing + cavaBars.implicitWidth
     readonly property real leftSectionWidth: musicVisible ? edgePadding + musicContentWidth : 0
     readonly property real widestLeftSectionWidth: edgePadding + coverSize + innerSpacing * 2 + musicTextMaxWidth + cavaBars.implicitWidth
-    readonly property real bellSlotWidth: unreadVisible ? bellWidth + (batteryVisible ? innerSpacing : 0) : 0
+    readonly property real bellSlotWidth: bellVisible ? bellWidth + (batteryVisible ? innerSpacing : 0) : 0
     readonly property real rightContentWidth: bellSlotWidth + (batteryVisible ? battery.implicitWidth : 0)
     readonly property real rightSectionWidth: rightContentWidth > 0 ? rightContentWidth + edgePadding : 0
 
@@ -64,7 +66,7 @@ Item {
     function sectionAt(x, y) {
         const rightStart = centerX + centerSectionWidth;
         if (x >= rightStart) {
-            if (unreadVisible && (!batteryVisible || x < rightStart + bellWidth + innerSpacing / 2))
+            if (bellVisible && (!batteryVisible || x < rightStart + bellWidth + innerSpacing / 2))
                 return "bell";
             return batteryVisible ? "battery" : "clock";
         }
@@ -194,7 +196,7 @@ Item {
         anchors.verticalCenter: parent.verticalCenter
         width: root.bellWidth
         height: 20
-        opacity: root.unreadVisible ? 1 : 0
+        opacity: root.bellVisible ? 1 : 0
 
         Behavior on opacity {
             NumberAnimation {
@@ -204,8 +206,9 @@ Item {
         }
 
         Text {
+            objectName: "bellIcon"
             anchors.centerIn: parent
-            text: "\uf0f3"
+            text: root.doNotDisturb ? "\u{F009B}" : "\uf0f3"
             textFormat: Text.PlainText
             color: StyleTokens.textPrimary
             font.family: root.iconFontFamily
@@ -213,6 +216,8 @@ Item {
         }
 
         Rectangle {
+            objectName: "unreadDot"
+            visible: root.unreadVisible
             anchors.top: parent.top
             anchors.right: parent.right
             anchors.topMargin: 1

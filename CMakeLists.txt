@@ -394,6 +394,17 @@ if(BUILD_TESTING)
     add_test(NAME notification_list COMMAND notification_list_tests)
     set_tests_properties(notification_list PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
 
+    # The resting island's bell, with Quickshell's modules from tests/qml-stubs.
+    add_executable(resting_island_tests tests/resting_island_tests.cpp)
+    target_link_libraries(resting_island_tests PRIVATE Qt6::Gui Qt6::Qml Qt6::Quick Qt6::Test)
+    target_compile_definitions(resting_island_tests PRIVATE
+        SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
+        BUILD_DIR="${CMAKE_CURRENT_BINARY_DIR}"
+    )
+    add_dependencies(resting_island_tests IslandBackendplugin)
+    add_test(NAME resting_island COMMAND resting_island_tests)
+    set_tests_properties(resting_island PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
+
     # On the minimal platform: offscreen shows no drag preview.
     add_executable(file_shelf_drag_tests tests/file_shelf_drag_tests.cpp)
     target_link_libraries(file_shelf_drag_tests PRIVATE Qt6::Gui Qt6::Qml Qt6::Quick Qt6::Test)

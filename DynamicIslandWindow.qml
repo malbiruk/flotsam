@@ -2818,6 +2818,7 @@ PanelWindow {
                 batteryCapacity: islandContainer.batteryCapacity
                 batteryCharging: islandContainer.isCharging
                 unreadVisible: root.unreadNotificationCount > 0
+                doNotDisturb: userConfig.doNotDisturb
             }
 
             Loader {
