@@ -324,7 +324,7 @@ FocusScope {
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
             visible: !root.dropPreviewOnly
-            text: "Drag a file to reorder it or drop it into another application"
+            text: "Double-click a file to open it, drag it to reorder or into another application"
             color: StyleTokens.textTertiary
             font.family: root.textFontFamily
             font.pixelSize: 10
@@ -387,8 +387,7 @@ FocusScope {
                     Drag.dragType: Drag.Automatic
                     Drag.supportedActions: Qt.CopyAction
                     Drag.proposedAction: Qt.CopyAction
-                    Drag.hotSpot: Qt.point(width / 2, height / 2)
-                    Drag.imageSource: systemIcon.source
+                    Drag.hotSpot: Qt.point(iconBox.width / 2, iconBox.height / 2)
                     Drag.mimeData: root.dragMimeData(fileDelegate.uri, fileDelegate.filePath)
 
                     transform: [
@@ -559,7 +558,13 @@ FocusScope {
                             // Start the native drag only after the gesture has
                             // been classified as an export. Starting it on
                             // press would steal horizontal motion from sorting.
-                            fileItem.Drag.active = true;
+                            iconBox.grabToImage(result => {
+                                // Without this, a later drag warns that sourceSize is ignored for grabs.
+                                fileItem.Drag.imageSource = "";
+                                fileItem.Drag.imageSource = result.url;
+                                if (fileDrag.active)
+                                    fileItem.Drag.active = true;
+                            });
                             return;
                         }
                         root.updateReorder(activeTranslation.x, point.x);

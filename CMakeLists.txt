@@ -394,6 +394,17 @@ if(BUILD_TESTING)
     add_test(NAME notification_list COMMAND notification_list_tests)
     set_tests_properties(notification_list PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
 
+    # On the minimal platform: offscreen shows no drag preview.
+    add_executable(file_shelf_drag_tests tests/file_shelf_drag_tests.cpp)
+    target_link_libraries(file_shelf_drag_tests PRIVATE Qt6::Gui Qt6::Qml Qt6::Quick Qt6::Test)
+    target_compile_definitions(file_shelf_drag_tests PRIVATE
+        SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
+        BUILD_DIR="${CMAKE_CURRENT_BINARY_DIR}"
+    )
+    add_dependencies(file_shelf_drag_tests IslandBackendplugin)
+    add_test(NAME file_shelf_drag COMMAND file_shelf_drag_tests)
+    set_tests_properties(file_shelf_drag PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=minimal;QT_QUICK_BACKEND=software")
+
     add_executable(cover_watch_tests tests/cover_watch_tests.cpp ${COVER_SOURCES})
     target_include_directories(cover_watch_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/backend)
     target_link_libraries(cover_watch_tests PRIVATE Qt6::Network Qt6::Qml Qt6::Test)
