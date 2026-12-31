@@ -2363,6 +2363,19 @@ ShellRoot {
                 check(states.join() === "normal,notification", "the popup timed out on the first island: it stays on the second, " + states);
             }],
         ],
+        // An action of the app's own runs, whatever its id.
+        "popup-app-action": [
+            [300, () => {
+                const ran = [];
+                island.shellRootController = {
+                    invokeNotificationAction: (id, key) => ran.push(key) > 0,
+                    dismissNotification: id => ran.push("nothing")
+                };
+                notify(0);
+                popupLayer(watch().container).actionTriggered("dismiss");
+                check(ran.join() === "dismiss", "the app's action dismiss: it gets " + ran);
+            }],
+        ],
         // The list and the timer are flotsam's: an island made later shows what came before it, and a timer outlives
         // the island it was started on.
         "island-made-later": [

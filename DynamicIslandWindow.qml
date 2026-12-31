@@ -2772,9 +2772,7 @@ PanelWindow {
                         onActionTriggered: function(actionKey) {
                             // Capture first: invoke() may close the notification and clear the popup.
                             const details = islandContainer.notificationDetails();
-                            if (actionKey === "dismiss" || actionKey === "close")
-                                root.dismissNotification(details.id);
-                            else if (actionKey === "default")
+                            if (actionKey === "default")
                                 root.activateNotification(details, false);
                             else {
                                 root.invokeNotificationAction(details.id, actionKey);

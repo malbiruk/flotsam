@@ -53,7 +53,12 @@ class NotificationPopupTests : public QObject {
         m_window.show();
         QVERIFY(QTest::qWaitForWindowActive(&m_window));
         popup()->forceActiveFocus();
-        // The island takes the size the popup asks for, which its layout can change.
+        fitIsland();
+    }
+
+    // The island takes the size the popup asks for, which its layout can change.
+    void fitIsland()
+    {
         for (int i = 0; i < 3; ++i) {
             m_island.setSize(QSizeF(popup()->property("preferredWidth").toReal(), popup()->property("preferredHeight").toReal()));
             QTest::qWait(20);
@@ -246,7 +251,9 @@ private slots:
     {
         QVariantList actions = kFourChoices;
         actions << action("long", QString("Open the harbour office's page about the lantern festival ").repeated(3));
-        show("Claude Code", "May it run the tests?\nThey take a minute.", actions, {{"expanded", true}});
+        show("Claude Code", "May it run the tests?\nThey take a minute.", actions);
+        popup()->setProperty("expanded", true);
+        fitIsland();
 
         QStringList expected;
         for (const QVariant &sent : std::as_const(actions))

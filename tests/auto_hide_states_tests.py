@@ -87,6 +87,7 @@ CASES = [
     ("critical-behind-panel-battery", {"islandAutoHideEnabled": False}, {}),
     ("critical-behind-panel-screens", {"islandAutoHideEnabled": False}, {}),
     ("popup-two-islands", {"islandAutoHideEnabled": False}, {}),
+    ("popup-app-action", {"islandAutoHideEnabled": False}, {}),
     ("island-made-later", {"islandAutoHideEnabled": False}, {}),
     ("fonts", {"islandAutoHideEnabled": False}, {"FONTCONFIG_FILE": str(EMPTY_FONTS)}),
 ]
