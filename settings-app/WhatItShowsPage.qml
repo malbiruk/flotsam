@@ -113,6 +113,16 @@ PagePanel {
     }
 
     SectionCard {
+        title: "Clipboard"
+
+        SwitchRow {
+            title: "Clipboard History"
+            help: "Keeps copied text and pictures in ~/.cache/cliphist. Copies that a password manager marks as secret are left out. Turning it off keeps what is there. The clipboard panel can clear it."
+            keyName: "clipboardHistoryEnabled"
+        }
+    }
+
+    SectionCard {
         title: "Camera and Microphone"
 
         SwitchRow {

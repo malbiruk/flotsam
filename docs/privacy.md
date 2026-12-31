@@ -11,5 +11,9 @@ There are no statistics and no update check for flotsam itself.
 
 The installer downloads packages from the distribution and, where it has to build Quickshell, its source from `git.outfoxxed.me` or GitHub.
 
-**On disk:** `cliphist` keeps what you copy in `~/.cache/cliphist`, starting with the first start of flotsam. Without `cliphist` there is no clipboard history. Recordings are in
-`~/Videos/ScreenRecordings`, calendar notes in `~/.config/flotsam`.
+**On disk:** `cliphist` keeps copied text and pictures in `~/.cache/cliphist`, starting with the first start of flotsam. Without `cliphist` there is no clipboard history. For the clipboard
+panel, flotsam unpacks pictures into `~/.cache/flotsam`, and removes those without an entry at the next copy or when the panel opens. Copies that a password manager marks as secret are left out, and so are one-time
+codes copied from a notification. The history can be turned off in the settings. What is there then stays until the clipboard panel clears it. If the compositor's autostart also runs
+`wl-paste --watch cliphist store`, that one goes on, and with `wl-clipboard` older than 2.3 it keeps marked copies too.
+
+Recordings are in `~/Videos/ScreenRecordings`, calendar notes in `~/.config/flotsam`.

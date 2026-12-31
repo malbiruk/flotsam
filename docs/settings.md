@@ -33,6 +33,10 @@ names such as `surface`, `on_surface` and `primary`.
 It keeps the screen awake, and shows in the control center once a command is set for it. flotsam runs the command with `toggle`, and with `status`, where it has
 to print `on` or `off`.
 
+## Clipboard history
+
+It is on by default. When it is off, nothing new is recorded. What is there stays, and the clipboard panel can still copy and clear it. When it is turned on again, what is in the clipboard at that moment is recorded too. [Privacy](privacy.md) says what is kept and where.
+
 ## Charge limit
 
 If the laptop's kernel driver has one (`charge_control_end_threshold`, or Lenovo's conservation mode), the battery panel can set it. A small root helper writes

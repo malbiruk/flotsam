@@ -436,6 +436,21 @@ private slots:
         QCOMPARE(runtime.islandEdge(), QStringLiteral("top"));
     }
 
+    void clipboardHistoryIsOnUnlessFalse() {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        qputenv("XDG_CONFIG_HOME", directory.path().toUtf8());
+        QVERIFY(writeConfig(directory.path(), "{}"));
+        UserConfigBackend runtime;
+        QCOMPARE(runtime.clipboardHistoryEnabled(), true);
+        QSignalSpy changed(&runtime, &UserConfigBackend::clipboardHistoryEnabledChanged);
+
+        QVERIFY(writeConfig(directory.path(), "{\"clipboardHistoryEnabled\": false}"));
+        runtime.reload();
+        QCOMPARE(runtime.clipboardHistoryEnabled(), false);
+        QCOMPARE(changed.count(), 1);
+    }
+
     void islandAboveFullscreenIsOffUnlessTrue() {
         QTemporaryDir directory;
         QVERIFY(directory.isValid());

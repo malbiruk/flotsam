@@ -6,6 +6,23 @@ mkdir -p "$CACHE_DIR"
 
 ACTION="${1:-list}"
 
+# Removes the unpacked pictures whose entry is gone, and what an interrupted unpacking left.
+prune() {
+    shopt -s nullglob
+    # The files before the entries, so a picture that is unpacked in between stays.
+    local files=("$CACHE_DIR"/*.png "$CACHE_DIR"/*.tmp.*) ids file name
+    ((${#files[@]})) || return 0
+    ids="$(set -o pipefail; cliphist list 2>/dev/null | cut -f1)" || return 0
+    for file in "${files[@]}"; do
+        name="${file##*/}"
+        if [[ "$name" == *.tmp.* ]]; then
+            kill -0 "${name##*.}" 2>/dev/null || rm -f "$file"
+        elif [[ $'\n'"$ids"$'\n' != *$'\n'"${name%.png}"$'\n'* ]]; then
+            rm -f "$file"
+        fi
+    done
+}
+
 case "$ACTION" in
     watch)
         command -v cliphist >/dev/null 2>&1 || exit 127
@@ -15,37 +32,47 @@ case "$ACTION" in
         exec 9>"$LOCK_FILE"
         flock -n 9 || exit 0
 
-        TEXT_PID=""
-        IMAGE_PID=""
+        PIDS=()
+
+        # Ends with this helper, also when that is killed.
+        start_watcher() {
+            setpriv --pdeathsig TERM wl-paste --type "$1" --watch bash "$0" store 9>&- &
+            PIDS+=($!)
+        }
+
+        # A watcher of the user's own, for example from the compositor's autostart.
+        others_watch() {
+            pgrep -u "$(id -u)" -f "wl-paste.*--type.*$1.*cliphist .*store" >/dev/null 2>&1
+        }
 
         cleanup() {
-            [[ -n "$TEXT_PID" ]] && kill "$TEXT_PID" 2>/dev/null || true
-            [[ -n "$IMAGE_PID" ]] && kill "$IMAGE_PID" 2>/dev/null || true
+            kill "${PIDS[@]}" 2>/dev/null || true
+            # The lock is held until both watchers are gone, so the next helper finds none of them.
+            wait
             exit 0
         }
         trap cleanup EXIT INT TERM HUP
 
-        # Check and spawn text watcher if not already running
-        if ! pgrep -u "$(id -u)" -f "wl-paste.*--type.*text.*cliphist" >/dev/null 2>&1; then
-            wl-paste --type text --watch cliphist store &
-            TEXT_PID=$!
-        fi
+        others_watch text || start_watcher text
+        others_watch image || start_watcher image
 
-        # Check and spawn image watcher if not already running
-        if ! pgrep -u "$(id -u)" -f "wl-paste.*--type.*image.*cliphist" >/dev/null 2>&1; then
-            wl-paste --type image --watch cliphist store &
-            IMAGE_PID=$!
+        # Others do both: stay, so that the lock is held
+        if ((${#PIDS[@]} == 0)); then
+            setpriv --pdeathsig TERM sleep infinity 9>&- &
+            PIDS+=($!)
         fi
-
-        # Keep running to supervise both background watchers
-        if [[ -n "$TEXT_PID" || -n "$IMAGE_PID" ]]; then
-            wait
-        else
-            while true; do
-                sleep 3600 &
-                wait $!
-            done
+        wait
+        ;;
+    store)
+        # Run by wl-paste, which names a secret copy "sensitive" only since 2.3.
+        if [[ "${CLIPBOARD_STATE:-data}" == "data" ]]; then
+            types="$(wl-paste --list-types 2>/dev/null)" || exit 0
+            if grep -qxF -e x-kde-passwordManagerHint -e text/x-flotsam-secret <<< "$types"; then
+                exit 0
+            fi
         fi
+        cliphist store
+        prune
         ;;
     list)
         if ! command -v cliphist >/dev/null 2>&1 || ! command -v wl-paste >/dev/null 2>&1 || ! command -v wl-copy >/dev/null 2>&1; then
@@ -54,6 +81,8 @@ case "$ACTION" in
 
         LIMIT="${2:-200}"
         DECODE_COUNT=0
+
+        prune
 
         cliphist list 2>/dev/null | head -n "$LIMIT" | while IFS=$'\t' read -r id rest; do
             if [[ "$rest" == *"[[ binary data"* ]]; then

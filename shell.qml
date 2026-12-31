@@ -31,10 +31,10 @@ Scope {
     }
 
     // Keep clipboard history recording for the lifetime of the shell, even
-    // while the clipboard panel is closed.
+    // while the clipboard panel is closed. The helper ends with the shell, also when that is killed.
     Process {
-        command: ["bash", shellRoot.clipboardHelperScriptPath, "watch"]
-        running: true
+        command: ["setpriv", "--pdeathsig", "TERM", "bash", shellRoot.clipboardHelperScriptPath, "watch"]
+        running: UserConfig.clipboardHistoryEnabled
     }
 
     WeatherService {

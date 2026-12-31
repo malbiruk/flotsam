@@ -428,6 +428,7 @@ if(BUILD_TESTING)
 
     add_test(NAME installer COMMAND "${CMAKE_CURRENT_SOURCE_DIR}/tests/installer_tests.sh")
     add_test(NAME charge_limit COMMAND "${CMAKE_CURRENT_SOURCE_DIR}/tests/charge_limit_tests.sh")
+    add_test(NAME clipboard_helper COMMAND "${CMAKE_CURRENT_SOURCE_DIR}/tests/clipboard_helper_tests.sh")
     add_test(NAME launcher COMMAND "${CMAKE_CURRENT_SOURCE_DIR}/tests/launcher_tests.sh" "${CMAKE_CURRENT_BINARY_DIR}/flotsam")
 endif()
 

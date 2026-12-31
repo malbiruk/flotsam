@@ -525,9 +525,10 @@ FocusScope {
                     anchors.verticalCenter: parent.verticalCenter
                     text: listModel.count === 0
                         ? "0 items"
-                        : (root.totalCount > listModel.count
-                            ? (listModel.count + " of " + root.totalCount)
-                            : (listModel.count + " items"))
+                        : (UserConfig.clipboardHistoryEnabled ? "" : "History is off  ·  ")
+                            + (root.totalCount > listModel.count
+                                ? (listModel.count + " of " + root.totalCount)
+                                : (listModel.count + " items"))
                     textFormat: Text.PlainText
                     color: StyleTokens.textDim
                     font.family: root.textFontFamily
@@ -1426,7 +1427,8 @@ FocusScope {
                         anchors.horizontalCenter: parent.horizontalCenter
                         text: !root.cliphistAvailable
                             ? "cliphist or wl-clipboard not found"
-                            : (root.searchQuery !== "" ? "No matching clips" : "Clipboard is empty")
+                            : (root.searchQuery !== "" ? "No matching clips"
+                                : UserConfig.clipboardHistoryEnabled ? "Clipboard is empty" : "Clipboard history is off")
                         textFormat: Text.PlainText
                         color: StyleTokens.textPrimaryBright
                         font.family: root.textFontFamily
@@ -1438,7 +1440,9 @@ FocusScope {
                         anchors.horizontalCenter: parent.horizontalCenter
                         text: !root.cliphistAvailable
                             ? "Install cliphist and wl-clipboard to enable clipboard history"
-                            : (root.searchQuery !== "" ? "Try a different search keyword" : "Items you copy will automatically appear here")
+                            : (root.searchQuery !== "" ? "Try a different search keyword"
+                                : UserConfig.clipboardHistoryEnabled ? "Items you copy will automatically appear here"
+                                : "It can be turned on in the settings app")
                         textFormat: Text.PlainText
                         color: StyleTokens.textDim
                         font.family: root.textFontFamily

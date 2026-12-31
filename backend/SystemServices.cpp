@@ -26,6 +26,7 @@
 #include <QDBusVariant>
 #include <QClipboard>
 #include <QGuiApplication>
+#include <QMimeData>
 
 #ifdef Q_OS_UNIX
 #include <unistd.h>
@@ -411,15 +412,25 @@ void SystemServices::logNotificationDaemonOwner() const {
 void SystemServices::copyToClipboard(const QString &text) {
     if (text.isEmpty()) return;
 
-    const QString wlCopy = findExecutable(QStringLiteral("wl-copy"));
-    if (!wlCopy.isEmpty()) {
-        startCommand(wlCopy, {}, 1000, nullptr, text.toUtf8());
+    if (!findExecutable(QStringLiteral("wl-copy")).isEmpty()) {
+        // wl-copy has --sensitive since 2.3. The other mark is known to scripts/cliphist-helper.sh only.
+        const QStringList copy{QStringLiteral("-c"),
+                               QStringLiteral("if wl-copy --help 2>&1 | grep -q -e --sensitive; then exec wl-copy --sensitive \"$@\"; "
+                                              "else exec wl-copy --type text/x-flotsam-secret \"$@\"; fi"),
+                               QStringLiteral("sh")};
+        startCommand(QStringLiteral("sh"), copy, 1000, nullptr, text.toUtf8());
+        startCommand(QStringLiteral("sh"), copy + QStringList{QStringLiteral("--primary")}, 1000, nullptr, text.toUtf8());
+        return;
     }
 
     if (qobject_cast<QGuiApplication *>(QCoreApplication::instance())) {
         if (auto *cb = QGuiApplication::clipboard()) {
-            cb->setText(text, QClipboard::Clipboard);
-            cb->setText(text, QClipboard::Selection);
+            for (const QClipboard::Mode mode : {QClipboard::Clipboard, QClipboard::Selection}) {
+                auto *data = new QMimeData;
+                data->setText(text);
+                data->setData(QStringLiteral("x-kde-passwordManagerHint"), QByteArrayLiteral("secret"));
+                cb->setMimeData(data, mode);
+            }
         }
     }
 }

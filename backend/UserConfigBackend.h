@@ -70,6 +70,7 @@ class UserConfigBackend final : public QObject {
     Q_PROPERTY(bool marqueeTrackTitleEnabled READ marqueeTrackTitleEnabled NOTIFY marqueeTrackTitleEnabledChanged FINAL)
     Q_PROPERTY(bool privacyCameraBubbleEnabled READ privacyCameraBubbleEnabled NOTIFY privacyCameraBubbleEnabledChanged FINAL)
     Q_PROPERTY(bool privacyMicBubbleEnabled READ privacyMicBubbleEnabled NOTIFY privacyMicBubbleEnabledChanged FINAL)
+    Q_PROPERTY(bool clipboardHistoryEnabled READ clipboardHistoryEnabled NOTIFY clipboardHistoryEnabledChanged FINAL)
     Q_PROPERTY(QString avatarPath READ avatarPath WRITE setAvatarPath NOTIFY avatarPathChanged FINAL)
     Q_PROPERTY(bool doNotDisturb READ doNotDisturb WRITE setDoNotDisturb NOTIFY doNotDisturbChanged FINAL)
 
@@ -122,6 +123,7 @@ public:
     bool marqueeTrackTitleEnabled() const;
     bool privacyCameraBubbleEnabled() const;
     bool privacyMicBubbleEnabled() const;
+    bool clipboardHistoryEnabled() const;
     QString avatarPath() const;
     void setAvatarPath(const QString &path);
     bool doNotDisturb() const;
@@ -180,6 +182,7 @@ signals:
     void marqueeTrackTitleEnabledChanged();
     void privacyCameraBubbleEnabledChanged();
     void privacyMicBubbleEnabledChanged();
+    void clipboardHistoryEnabledChanged();
     void avatarPathChanged();
     void doNotDisturbChanged();
 
@@ -234,6 +237,7 @@ private:
     bool m_marqueeTrackTitleEnabled = true;
     bool m_privacyCameraBubbleEnabled = true;
     bool m_privacyMicBubbleEnabled = true;
+    bool m_clipboardHistoryEnabled = true;
     QString m_avatarPath;
     bool m_doNotDisturb = false;
 

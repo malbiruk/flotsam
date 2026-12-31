@@ -108,6 +108,7 @@ public:
     Q_INVOKABLE void setCavaClientActive(const QString &clientId, bool active);
     Q_INVOKABLE void ensureUserConfigAvailable();
     Q_INVOKABLE void logNotificationDaemonOwner() const;
+    // Marked as a secret, so that the clipboard history leaves it out.
     Q_INVOKABLE void copyToClipboard(const QString &text);
     Q_INVOKABLE void requestBatteryThresholdState();
     Q_INVOKABLE void setBatteryConservationMode(bool enabled);

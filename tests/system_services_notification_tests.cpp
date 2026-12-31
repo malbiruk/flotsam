@@ -14,6 +14,7 @@
 #include <QVariantList>
 #include <QVariantMap>
 
+#include <algorithm>
 #include <csignal>
 #include <memory>
 #include <sys/stat.h>
@@ -229,6 +230,47 @@ private slots:
                  qPrintable(launch));
         QCOMPARE(launch.contains(QStringLiteral("--expand-environment=no")), expectExpandFlag);
         QVERIFY2(launch.contains(QStringLiteral(" -- /bin/sh -c ")), qPrintable(launch));
+    }
+
+    void aCopiedCodeIsMarkedAsASecret_data()
+    {
+        QTest::addColumn<QByteArray>("help");
+        QTest::addColumn<QByteArray>("mark");
+        QTest::newRow("wl-clipboard 2.3") << QByteArray("    --sensitive  Hint that the content is sensitive.") << QByteArray("--sensitive");
+        QTest::newRow("wl-clipboard 2.2") << QByteArray("-p, --primary  Use the primary clipboard.") << QByteArray("--type text/x-flotsam-secret");
+    }
+
+    // A fake wl-copy that logs its arguments and what it copies.
+    void aCopiedCodeIsMarkedAsASecret()
+    {
+        QFETCH(QByteArray, help);
+        QFETCH(QByteArray, mark);
+
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        QFile fake(directory.filePath(QStringLiteral("wl-copy")));
+        QVERIFY(fake.open(QIODevice::WriteOnly));
+        fake.write("#!/bin/sh\nif [ \"$1\" = --help ]; then echo '" + help + "'; exit; fi\necho \"$* $(/bin/cat)\" >> '"
+                   + directory.filePath(QStringLiteral("copied")).toUtf8() + "'\n");
+        fake.close();
+        QVERIFY(fake.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner));
+        for (const QString &tool : {QStringLiteral("sh"), QStringLiteral("grep")})
+            QVERIFY(QFile::link(QStringLiteral("/bin/") + tool, directory.filePath(tool)));
+        const QByteArray originalPath = qgetenv("PATH");
+        qputenv("PATH", directory.path().toUtf8());
+        const auto restore = qScopeGuard([&] { qputenv("PATH", originalPath); });
+        const auto copied = [&directory] {
+            QFile file(directory.filePath(QStringLiteral("copied")));
+            QList<QByteArray> lines = file.open(QIODevice::ReadOnly) ? file.readAll().split('\n') : QList<QByteArray>{};
+            lines.removeAll(QByteArray());
+            std::sort(lines.begin(), lines.end());
+            return lines;
+        };
+
+        SystemServices services;
+        services.copyToClipboard(QStringLiteral("482913"));
+        QTRY_COMPARE(copied().size(), 2);
+        QCOMPARE(copied(), (QList<QByteArray>{mark + " --primary 482913", mark + " 482913"}));
     }
 
     // Closing the settings app without a change writes nothing, and it opened again at every start.
