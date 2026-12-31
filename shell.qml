@@ -552,8 +552,11 @@ Scope {
     IslandTimer {
         id: globalIslandTimer
         onFinished: {
-            shellRoot.showInternalNotice("Timer", "Time is up!", "Timer countdown finished");
-            timerAlarmSound.running = true;
+            const audible = SystemServices.findExecutable(timerAlarmSound.command[0]) !== ""
+                && SystemServices.isRegularFile(timerAlarmSound.command[1]);
+            shellRoot.showInternalNotice("Timer", "Time is up!", audible ? "Timer countdown finished"
+                : "No sound: pw-play or the freedesktop sound theme is missing.");
+            timerAlarmSound.running = audible;
         }
     }
 

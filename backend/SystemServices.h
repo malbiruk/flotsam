@@ -127,6 +127,8 @@ public:
     // An existing regular file (symlinks followed), given as a path or file:// URL. Notification
     // images must not point the image loader at FIFOs, devices or directories.
     Q_INVOKABLE bool isRegularFile(const QString &pathOrUrl) const;
+    // Empty when the program isn't installed.
+    Q_INVOKABLE QString findExecutable(const QString &program) const;
 
 signals:
     void commandFinished(int id, int exitCode);
@@ -172,7 +174,6 @@ private:
                            int timeoutMs,
                            CommandCallback callback,
                            const QByteArray &stdinData = QByteArray());
-    QString findExecutable(const QString &program) const;
     QString commandErrorText(const QString &program, const CommandResult &result) const;
     QString resolvePowerProfileDriver(const QString &requestedDriver) const;
     // org.freedesktop.DBus.Properties `method` on the power profiles service (power-profiles-daemon
