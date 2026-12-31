@@ -179,6 +179,34 @@ function toStyledText(value) {
     return result.replace(/\n/g, "<br>");
 }
 
+// Normalizes a notification record (from the daemon or flotsam itself) for the list and the popups.
+function normalizeNotification(raw) {
+    const actions = [];
+    const rawActions = raw.actions || [];
+    for (let i = 0; i < rawActions.length; i++)
+        actions.push(rawActions[i]);
+
+    // Markup becomes plain text; the body keeps its line breaks and http(s) links. Senders
+    // control these strings, so they are cut to 16 KB before any formatting.
+    const limited = value => text(value).slice(0, 16384);
+    const cleanedAppName = oneLine(fromMarkup(limited(raw.appName), false));
+    const cleanedSummary = oneLine(fromMarkup(limited(raw.summary), false));
+    const cleanedBody = fromMarkup(limited(raw.body), true);
+    return {
+        id: typeof raw.id === "number" ? raw.id : 0,
+        appName: cleanedAppName !== "" ? cleanedAppName : "Notification",
+        appIcon: raw.appIcon || "",
+        summary: cleanedSummary !== "" ? cleanedSummary
+            : (cleanedBody !== "" ? oneLine(cleanedBody) : "New notification"),
+        body: cleanedSummary !== "" ? cleanedBody : "",
+        actions: actions,
+        imagePath: raw.imagePath || "",
+        urgency: typeof raw.urgency === "number" ? raw.urgency : 1,
+        expireTimeoutMs: typeof raw.expireTimeoutMs === "number" ? raw.expireTimeoutMs : -1,
+        transient: !!raw.transient
+    };
+}
+
 function isSettingsAction(action) {
     const id = (action.id || "").toLowerCase();
     const label = (action.text || "").toLowerCase();

@@ -4,6 +4,8 @@ import Quickshell.Io
 import Quickshell.Services.Mpris
 import Quickshell.Wayland
 import IslandBackend
+import "qml/common"
+import "qml/common/NotificationText.js" as NotificationText
 import "auto_hide_states.js" as Registry
 
 // Run by auto_hide_states_tests.py with islandAutoHideDelayMs 300.
@@ -46,6 +48,9 @@ ShellRoot {
     property real notifiedAt: 0
     property real volumeAt: 0
     property int mark: 0
+    // The rows the list dropped by itself.
+    property var droppedRows: []
+    property int timerFinishes: 0
 
     function watch() {
         return Registry.watches[0];
@@ -185,19 +190,52 @@ ShellRoot {
     readonly property var lyricLines: ["A medium line", "Song", "An even longer lyric line than that one", "Oh",
         "A medium line", "La la la ".repeat(20), "Song", "A medium line", "Oh", "Hi"]
 
+    // As the Open pill, Escape and an action of the app's own on a popup's layer.
+    readonly property var popupCloses: [["opened", layer => layer.actionTriggered("default")],
+        ["closed by Escape", layer => layer.closeRequested()],
+        ["an app action run", layer => layer.actionTriggered("snooze")]]
+
+    function addSecondIsland() {
+        secondIsland.active = true;
+        check(secondIsland.item && Registry.watches.length === 2, "a second island");
+        // As shell.qml: every island gets each notification.
+        const windows = { forEachWindow: callback => islands().forEach(callback), notificationIsResident: id => true };
+        islands().forEach(window => window.shellRootController = windows);
+    }
+
+    function islands() {
+        return secondIsland.active ? [island, secondIsland.item] : [island];
+    }
+
+    // As shell.qml: the list first, then the popups. Returns whether an island shows one.
+    function present(raw, mode) {
+        const record = NotificationText.normalizeNotification(raw);
+        if (mode === "update")
+            sharedLog.update(record);
+        else
+            sharedLog.add(record);
+        return islands().map(window => window.presentNotificationRecord(record, mode)).includes(true);
+    }
+
+    // As shell.qml for a notification dismissed or closed by its app.
+    function forget(id) {
+        sharedLog.drop(id);
+        islands().forEach(window => window.removeNotification(id));
+    }
+
     function notify(timeoutMs) {
-        return island.presentNotificationRecord({ id: 7, appName: "Test", summary: "Hello", body: "", expireTimeoutMs: timeoutMs }, "popup");
+        return present({ id: 7, appName: "Test", summary: "Hello", body: "", expireTimeoutMs: timeoutMs }, "popup");
     }
 
     // Wider and taller than notify's.
     function notifyLonger(timeoutMs) {
-        island.presentNotificationRecord({ id: 8, appName: "Test", summary: "Hello again",
+        present({ id: 8, appName: "Test", summary: "Hello again",
             body: "Boarding in five minutes at the north pier", expireTimeoutMs: timeoutMs }, "popup");
     }
 
     // Critical urgency: a red outline, no timeout.
     function notifyCritical() {
-        return island.presentNotificationRecord({ id: 9, appName: "Test", summary: "Low tide", body: "", urgency: 2 }, "popup");
+        return present({ id: 9, appName: "Test", summary: "Low tide", body: "", urgency: 2 }, "popup");
     }
 
     // Critical, with an app name and a body for checkUrgentBack.
@@ -206,7 +244,7 @@ ShellRoot {
     }
 
     function notifyUrgent(id, summary) {
-        return island.presentNotificationRecord(urgentRecord(id, summary), "popup");
+        return present(urgentRecord(id, summary), "popup");
     }
 
     // On screen: the critical popup of notifyUrgent(id, summary), with all its text, and no timer to end it.
@@ -235,6 +273,32 @@ ShellRoot {
 
     function volume() {
         watch().container.showTransientCapsule("\ueb75", 0.5);
+    }
+
+    // The player's layer in `container`, with its timer page, while the player is open.
+    function timerPage(container) {
+        const find = item => item.openTimerPage !== undefined ? item
+            : Array.from(item.children).reduce((found, child) => found || find(child), null);
+        return find(container);
+    }
+
+    function timerBubble(container) {
+        const find = item => item.objectName === "timerBubble" ? item
+            : Array.from(item.children).reduce((found, child) => found || find(child), null);
+        return find(container);
+    }
+
+    // A Text in `container`, drawn, that starts with `text`.
+    function showsText(container, text) {
+        const find = item => {
+            if (!item.visible || item.opacity === 0)
+                return false;
+            // As in checkFonts.
+            if (item instanceof ListView)
+                item.forceLayout();
+            return item instanceof Text && item.text.startsWith(text) || Array.from(item.children).some(find);
+        };
+        return find(container);
     }
 
     function record() {
@@ -521,9 +585,8 @@ ShellRoot {
     ])
 
     function historyHas(id) {
-        const model = watch().container.notificationHistoryModel;
-        for (let i = 0; i < model.count; i++) {
-            if (model.get(i).id === id)
+        for (let i = 0; i < sharedLog.count; i++) {
+            if (sharedLog.get(i).id === id)
                 return true;
         }
         return false;
@@ -533,7 +596,7 @@ ShellRoot {
     // and show no popup; presenting them reports that no popup was shown.
     function checkNoPopup(what, state) {
         const container = watch().container;
-        container.notificationHistoryModel.clear();
+        sharedLog.clear();
         [[7, notify], [9, notifyCritical]].forEach(([id, present]) => {
             check(present(0) === false, what + ": presenting notification " + id + " reports no popup");
             check(container.islandState === state,
@@ -892,7 +955,7 @@ ShellRoot {
             }],
             [300, () => {
                 test.changesBefore = layerChanges;
-                island.removeNotification(7);
+                forget(7);
                 // The capsule starts to shrink on the next tick.
                 Qt.callLater(() => {
                     check(!capsuleAtTargetSize(), "the notification closed: the capsule still shrinks");
@@ -948,7 +1011,7 @@ ShellRoot {
             }],
             [50, () => {
                 check(island.WlrLayershell.keyboardFocus === WlrKeyboardFocus.OnDemand, "a notification, remapping over: on demand");
-                island.removeNotification(7);
+                forget(7);
             }],
             [1300, () => {
                 check(!remap().overlay, "the notification gone: overlay off");
@@ -1010,7 +1073,7 @@ ShellRoot {
             }],
             [400, () => {
                 checkMorph();
-                island.removeNotification(7);
+                forget(7);
             }],
             // A volume display, then three notifications, each before the window is drawn.
             [400, () => {
@@ -1074,7 +1137,7 @@ ShellRoot {
             [100, () => {
                 remap().exposed = true;
                 remap().remapping = false;
-                island.removeNotification(9);
+                forget(9);
             }],
         ],
         // A display that starts while the window is mapped again: nothing is drawn until the re-map is over.
@@ -1122,7 +1185,7 @@ ShellRoot {
             })],
             [400, () => {
                 checkMorph();
-                island.removeNotification(7);
+                forget(7);
             }],
         ],
         // With music at rest the capsule's centre is off the clock: from hidden it moves at once too.
@@ -1163,7 +1226,7 @@ ShellRoot {
             }],
             [400, () => {
                 checkMorph();
-                island.removeNotification(7);
+                forget(7);
             }],
             [1500, () => {
                 check(island.autoHideProgress === 0 && watch().container.islandState === "normal", "slid away after the notification");
@@ -1184,13 +1247,13 @@ ShellRoot {
         }]).concat([
             [150, () => {
                 // Else the critical one, held behind the panels from the file shelf on, shows as the HUD closes.
-                island.removeNotification(9);
+                forget(9);
                 island.togglePrivacyHudWindow();
                 check(watch().container.transientSlideOut, "the privacy HUD closed: it slides away");
                 check(notify(0), "a panel sliding away: presenting the notification reports a popup");
                 check(watch().container.islandState === "notification" && watch().container.notificationLayerVisible,
                     "a panel sliding away: the notification shows");
-                island.removeNotification(7);
+                forget(7);
             }],
             [2000, () => {
                 check(island.autoHideProgress === 0 && watch().container.islandState === "normal", "slid away at rest");
@@ -1201,13 +1264,11 @@ ShellRoot {
                 checkNoPopup("the battery popup", "normal");
                 check(island.powerConnectivityDetailOpen, "the battery popup stays open");
                 // A notice merged into a newer one with the same text no longer counts as unread.
-                const cleared = [];
-                island.shellRootController = { setNotificationUnread: (id, unread) => { if (!unread) cleared.push(id); } };
                 const notice = { appName: "Timer", summary: "Time is up!", body: "Done", urgency: 1 };
-                island.presentNotificationRecord(Object.assign({ id: -41 }, notice), "history");
-                island.presentNotificationRecord(Object.assign({ id: -42 }, notice), "history");
-                check(cleared.indexOf(-41) !== -1, "a merged notice is no longer unread");
-                check(cleared.indexOf(-42) === -1, "the notice it merged into stays unread");
+                present(Object.assign({ id: -41 }, notice), "history");
+                present(Object.assign({ id: -42 }, notice), "history");
+                check(droppedRows.indexOf(-41) !== -1, "a merged notice is no longer unread");
+                check(droppedRows.indexOf(-42) === -1, "the notice it merged into stays unread");
                 // As shell.qml: a notification that reaches the list is unread until the list shows it.
                 island.shellRootController = {
                     unread: [],
@@ -1231,7 +1292,7 @@ ShellRoot {
             [150, () => {
                 island.toggleNotificationCenterWindow();
                 check(watch().container.transientSlideOut, "the notification list slides away");
-                island.presentNotificationRecord({ id: 11, appName: "Test", summary: "Quiet", body: "" }, "history");
+                present({ id: 11, appName: "Test", summary: "Quiet", body: "" }, "history");
                 island.shellRootController.setNotificationUnread(11, true);
             }],
             [500, () => {
@@ -1290,8 +1351,8 @@ ShellRoot {
                 checkMorph();
                 remap().exposed = true;
                 // Both: a replaced popup may come back.
-                island.removeNotification(8);
-                island.removeNotification(7);
+                forget(8);
+                forget(7);
             }],
             [400, () => {
                 check(capsuleAtTargetSize() && layer() === WlrLayer.Top, "at rest again, on Top");
@@ -1301,7 +1362,7 @@ ShellRoot {
             [100, () => startFade("exposed, then dismissed while it fades in", () => remap().exposed = true)],
             [60, () => {
                 const before = capsule().opacity;
-                island.removeNotification(7);
+                forget(7);
                 check(capsule().opacity === before, "dismissed while it fades in: no jump in opacity, " + before + " then " + capsule().opacity);
             }],
             [400, () => checkFade()],
@@ -1337,7 +1398,7 @@ ShellRoot {
                 notify(0);
                 watch().container.showTransientCapsule(batteryState().statusIcon("charging"), -1);
                 check(popupIs(7, "Hello"), "a charging display over a popup: dropped, the popup stays");
-                island.removeNotification(7);
+                forget(7);
                 cover(true);
             }],
             [300, () => notify(0)],
@@ -1382,11 +1443,11 @@ ShellRoot {
             [1500, () => {
                 check(popupIs(8, "Hello again") && statesSince(test.mark) === "",
                     "the other popup stays after the volume display's time: " + statesSince(test.mark));
-                island.removeNotification(8);
+                forget(8);
                 check(watch().container.islandState === "normal", "the other popup dismissed: the held one does not come back");
                 notify(0);
                 volume();
-                island.removeNotification(7);
+                forget(7);
                 check(watch().container.islandState === "split", "the held popup removed: the volume display stays");
                 test.mark = test.recording.changes.length;
             }],
@@ -1443,14 +1504,14 @@ ShellRoot {
             }],
             [2500, () => {
                 check(popupIs(9, "Low tide"), "the critical popup back after the click: still up 2.5 s later");
-                island.removeNotification(9);
+                forget(9);
                 notify(0);
                 volume();
                 test.volumeAt = Date.now();
                 test.mark = test.recording.changes.length;
             }],
             [600, () => {
-                island.presentNotificationRecord({ id: 7, appName: "Test", summary: "Hello, updated", body: "", expireTimeoutMs: 0 }, "update");
+                present({ id: 7, appName: "Test", summary: "Hello, updated", body: "", expireTimeoutMs: 0 }, "update");
                 check(watch().container.islandState === "split", "an update of the held popup: the volume display stays");
             }],
             [900, () => {
@@ -1458,7 +1519,7 @@ ShellRoot {
                 const lasted = test.recording.changes[test.mark].at - test.volumeAt;
                 check(lasted >= 1240 && lasted < 1550, "an update of the held popup: the volume display still lasts 1250 ms, " + lasted);
                 volume();
-                island.presentNotificationRecord({ id: 12, appName: "Test", summary: "Quiet", body: "" }, "history");
+                present({ id: 12, appName: "Test", summary: "Quiet", body: "" }, "history");
                 check(watch().container.islandState === "split", "a notification for the list during the volume display: the display stays");
             }],
             [1500, () => check(popupIs(7, "Hello, updated"), "the volume display ended: the held popup back after a notification for the list")],
@@ -1471,7 +1532,7 @@ ShellRoot {
             }],
             [3000, () => {
                 volume();
-                island.presentNotificationRecord({ id: 7, appName: "Test", summary: "Hello, updated", body: "", expireTimeoutMs: 6000 }, "update");
+                present({ id: 7, appName: "Test", summary: "Hello, updated", body: "", expireTimeoutMs: 6000 }, "update");
                 check(watch().container.islandState === "split", "an update of the held popup: the volume display stays");
             }],
             [1500, () => {
@@ -1540,7 +1601,7 @@ ShellRoot {
                     "always, popup, volume display, popup: slid in throughout, at least " + test.recording.lowestProgress);
                 check(island.exclusiveZoneTargetActive && test.recording.zone.every(active => active),
                     "always, popup, volume display, popup: the space reserved throughout, " + test.recording.zone);
-                island.removeNotification(7);
+                forget(7);
             }],
             [500, () => check(!shown() && !island.exclusiveZoneTargetActive, "always, the popup dismissed: slid away, no space reserved")],
         ],
@@ -1585,7 +1646,7 @@ ShellRoot {
             [400, () => {
                 checkFade();
                 check(capsuleAtTargetSize(), "exposed: the popup at its size");
-                island.removeNotification(7);
+                forget(7);
             }],
         ],
         // Dictation shows at once over a popup, which comes back once after it with what was left of its time.
@@ -1670,13 +1731,13 @@ ShellRoot {
                 test.mark = test.recording.changes.length;
                 endDictation();
                 check(popupIs(8, "Hello again"), "two notifications during dictation: the newest shows after it");
-                island.removeNotification(8);
+                forget(8);
                 check(watch().container.islandState === "normal" && statesSince(test.mark) === "notification normal",
                     "the newest dismissed: the older one does not show, " + statesSince(test.mark));
                 check(historyHas(7), "the older notification in the list");
                 startDictation();
                 notify(0);
-                island.removeNotification(7);
+                forget(7);
                 test.mark = test.recording.changes.length;
             }],
             [300, () => {
@@ -1684,10 +1745,10 @@ ShellRoot {
                 check(watch().container.islandState === "normal" && statesSince(test.mark) === "normal",
                     "a notification removed during dictation: nothing shows after it, " + statesSince(test.mark));
                 startDictation();
-                check(island.presentNotificationRecord({ id: -3, appName: "Flotsam", summary: "Screenshot saved", body: "" }, "popup") === false,
+                check(present({ id: -3, appName: "Flotsam", summary: "Screenshot saved", body: "" }, "popup") === false,
                     "a flotsam notice during dictation reports no popup");
                 check(notifyCritical() === false, "a critical notification during dictation reports no popup");
-                island.presentNotificationRecord({ id: 12, appName: "Test", summary: "Quiet", body: "" }, "history");
+                present({ id: 12, appName: "Test", summary: "Quiet", body: "" }, "history");
                 check(dictationShows(), "a notice, a critical notification and one for the list during dictation: the dictation capsule stays");
             }],
             [300, () => {
@@ -1765,7 +1826,7 @@ ShellRoot {
                 endDictation();
                 check(popupIs(9, "Low tide"), "dictation ended: the critical popup back, not the normal one, " + statesSince(0));
                 check(!findAutoHideTimer().running, "the critical popup back: no auto-hide timer running");
-                island.removeNotification(9);
+                forget(9);
                 notify(5000);
             }],
             [300, () => {
@@ -1839,7 +1900,7 @@ ShellRoot {
             [300, () => {
                 endDictation();
                 check(popupIs(7, "Hello"), "dictation ended: the popup back");
-                island.removeNotification(7);
+                forget(7);
                 startDictation();
                 island.showClockWindow();
                 check(watch().container.islandState === "normal", "the clock during dictation: at rest");
@@ -1898,7 +1959,7 @@ ShellRoot {
             [400, () => {
                 checkFade();
                 check(capsuleAtTargetSize(), "exposed: the popup at its size");
-                island.removeNotification(7);
+                forget(7);
             }],
         ],
         // A critical notification behind a panel shows as the panel closes and stays: the newest of two, also when a
@@ -1922,21 +1983,21 @@ ShellRoot {
             }],
             [3000, () => {
                 checkUrgentBack("3 s after the control center closed", 9, "Low tide");
-                island.removeNotification(9);
+                forget(9);
                 island.toggleControlCenterWindow();
                 notifyUrgent(9, "Low tide");
                 notifyUrgent(10, "High tide");
                 island.toggleControlCenterWindow();
                 checkUrgentBack("two critical notifications behind the control center", 10, "High tide");
                 test.mark = test.recording.changes.length;
-                island.removeNotification(10);
+                forget(10);
                 checkNothingAfter("the newest of two dismissed, the older one");
                 island.toggleControlCenterWindow();
                 notifyUrgent(9, "Low tide");
                 check(notify(0) === false, "a normal notification behind the control center after a critical one reports no popup");
                 island.toggleControlCenterWindow();
                 checkUrgentBack("a critical, then a normal notification behind the control center", 9, "Low tide");
-                island.removeNotification(9);
+                forget(9);
                 island.toggleControlCenterWindow();
                 check(notify(0) === false, "a normal notification behind the control center reports no popup");
                 test.mark = test.recording.changes.length;
@@ -1952,11 +2013,10 @@ ShellRoot {
                 record();
                 island.toggleControlCenterWindow();
                 notifyUrgent(9, "Low tide");
-                check(island.presentNotificationRecord({ id: 10, appName: "Harbor", summary: "Low tide",
+                check(present({ id: 10, appName: "Harbor", summary: "Low tide",
                     body: "Boats stay in", urgency: 1 }, "popup") === false, "a normal duplicate behind the control center reports no popup");
-                const model = watch().container.notificationHistoryModel;
-                check(model.count === 2 && historyHas(9) && historyHas(10),
-                    "a critical notification and its normal duplicate: two rows in the list, " + model.count);
+                check(sharedLog.count === 2 && historyHas(9) && historyHas(10),
+                    "a critical notification and its normal duplicate: two rows in the list, " + sharedLog.count);
             }],
             [300, () => {
                 island.toggleControlCenterWindow();
@@ -1964,17 +2024,16 @@ ShellRoot {
             }],
             // At rest, a normal notification and then a critical duplicate fold into one row: the critical one, counted twice.
             [300, () => {
-                island.removeNotification(9);
-                island.removeNotification(10);
-                const model = watch().container.notificationHistoryModel;
-                model.clear();
-                island.presentNotificationRecord({ id: 11, appName: "Harbor", summary: "Low tide",
+                forget(9);
+                forget(10);
+                sharedLog.clear();
+                present({ id: 11, appName: "Harbor", summary: "Low tide",
                     body: "Boats stay in", urgency: 1 }, "popup");
                 notifyUrgent(12, "Low tide");
-                const row = model.count === 1 ? model.get(0) : null;
+                const row = sharedLog.count === 1 ? sharedLog.get(0) : null;
                 check(row !== null && row.id === 12 && row.urgency === 2 && row.count === 2,
                     "a normal notification, then a critical duplicate: one row, the critical one, counted twice; rows "
-                    + model.count + (row ? ", id " + row.id + ", urgency " + row.urgency + ", count " + row.count : ""));
+                    + sharedLog.count + (row ? ", id " + row.id + ", urgency " + row.urgency + ", count " + row.count : ""));
             }],
         ],
         // Panel to panel, and a show request for the open panel, keep the critical one with its text; it shows as the
@@ -1994,7 +2053,7 @@ ShellRoot {
                 island.toggleCalendarWindow();
                 checkUrgentBack("the weather, then the calendar, closed", 9, "Low tide");
                 check(statesSince(test.mark) === "notification", "the calendar closed: straight to the popup, " + statesSince(test.mark));
-                island.removeNotification(9);
+                forget(9);
                 island.toggleWeatherWindow();
                 notifyUrgent(9, "Low tide");
                 island.showWeatherWindow();
@@ -2019,7 +2078,7 @@ ShellRoot {
                 island.dismissOutsideClickPanel();
                 checkUrgentBack("always, a click outside the control center", 9, "Low tide");
                 check(shown() && !watch().container.transientSlideOut, "always, a click outside the control center: it does not slide away");
-                island.removeNotification(9);
+                forget(9);
             }],
             [1000, () => {
                 check(!shown(), "always, the popup dismissed: slid away");
@@ -2030,7 +2089,7 @@ ShellRoot {
                 // As Escape does.
                 watch().container.smartRestoreState();
                 checkUrgentBack("always, Escape on the glance", 9, "Low tide");
-                island.removeNotification(9);
+                forget(9);
             }],
             [1000, () => {
                 island.toggleClipboardWindow();
@@ -2050,9 +2109,10 @@ ShellRoot {
                 notifyUrgent(9, "Low tide");
                 island.toggleControlCenterWindow();
                 checkUrgentBack("the control center closed", 9, "Low tide");
-                island.removeNotification(9);
+                forget(9);
                 island.toggleControlCenterWindow();
                 notifyUrgent(9, "Low tide");
+                island.shellRootController = { dismissNotification: forget };
                 island.dismissNotification(9);
                 check(!historyHas(9), "dismissed from the list during the control center: gone from the list");
                 test.mark = test.recording.changes.length;
@@ -2060,7 +2120,7 @@ ShellRoot {
                 checkNothingAfter("dismissed from the list during the control center");
                 island.toggleControlCenterWindow();
                 notifyUrgent(9, "Low tide");
-                island.removeNotification(9);
+                forget(9);
                 test.mark = test.recording.changes.length;
                 island.toggleControlCenterWindow();
                 checkNothingAfter("closed by its app during the control center");
@@ -2073,7 +2133,7 @@ ShellRoot {
                 test.mark = test.recording.changes.length;
                 island.toggleControlCenterWindow();
                 checkNothingAfter("opened from the list during the control center");
-                island.removeNotification(9);
+                forget(9);
                 island.toggleControlCenterWindow();
                 notifyUrgent(9, "Low tide");
                 island.showClockWindow();
@@ -2092,15 +2152,16 @@ ShellRoot {
                 island.toggleNotificationCenterWindow();
                 checkNothingAfter("a critical notification in the open notification list");
                 island.toggleControlCenterWindow();
-                check(island.presentNotificationRecord({ id: -5, appName: "Flotsam", summary: "Lock failed", body: "", urgency: 2 }, "popup") === false,
+                check(present({ id: -5, appName: "Flotsam", summary: "Lock failed", body: "", urgency: 2 }, "popup") === false,
                     "an urgent flotsam notice behind the control center reports no popup");
-                island.clearNotificationHistory();
+                sharedLog.clear();
+                island.clearNotificationPopup();
                 test.mark = test.recording.changes.length;
                 island.toggleControlCenterWindow();
                 checkNothingAfter("an urgent flotsam notice behind the control center, then clear all");
                 island.toggleControlCenterWindow();
                 notifyUrgent(9, "Low tide");
-                island.presentNotificationRecord(Object.assign(urgentRecord(9, "Low tide"), { urgency: 1 }), "update");
+                present(Object.assign(urgentRecord(9, "Low tide"), { urgency: 1 }), "update");
                 test.mark = test.recording.changes.length;
                 island.toggleControlCenterWindow();
                 checkNothingAfter("updated to normal urgency during the control center");
@@ -2126,7 +2187,7 @@ ShellRoot {
             }],
             [2000, () => {
                 checkUrgentBack("2 s after the control center closed", 9, "Low tide");
-                island.removeNotification(9);
+                forget(9);
                 notify(0);
                 island.toggleControlCenterWindow();
                 test.mark = test.recording.changes.length;
@@ -2175,7 +2236,7 @@ ShellRoot {
                 check(dictationShows(), "the control center closed during dictation: the dictation capsule");
                 endDictation();
                 checkUrgentBack("dictation ended after the control center", 9, "Low tide");
-                island.removeNotification(9);
+                forget(9);
                 startDictation();
                 island.toggleControlCenterWindow();
                 check(notifyUrgent(10, "High tide") === false,
@@ -2203,7 +2264,7 @@ ShellRoot {
                 island.dismissOutsideClickPanel();
                 check(!island.powerConnectivityDetailOpen, "a click outside the battery popup: it closes");
                 checkUrgentBack("the battery popup closed", 9, "Low tide");
-                island.removeNotification(9);
+                forget(9);
             }],
             [500, () => island.toggleStandalonePowerDetail()],
             [500, () => {
@@ -2229,7 +2290,7 @@ ShellRoot {
                 checkUrgentBack("the volume display over the battery popup ended", 9, "Low tide");
                 check(statesSince(test.mark) === "split notification",
                     "the volume display over the battery popup ended: the critical popup once, " + statesSince(test.mark));
-                island.removeNotification(9);
+                forget(9);
                 island.toggleControlCenterWindow();
                 // As a click on the control center's battery section.
                 controlCenter().toggleConnectivityOverlay("power");
@@ -2238,7 +2299,7 @@ ShellRoot {
                 test.mark = test.recording.changes.length;
                 island.showClockWindow();
                 checkNothingAfter("the clock over the control center's battery popup");
-                island.removeNotification(9);
+                forget(9);
                 checkNothingAfter("the clock over the control center's battery popup, then closed by its app");
             }],
             [500, () => checkNothingAfter("the clock over the control center's battery popup, 500 ms later")],
@@ -2247,31 +2308,20 @@ ShellRoot {
         // or acted on there, it does not show on the first as its control center closes.
         "critical-behind-panel-screens": [
             [300, () => {
-                secondIsland.active = true;
-                const other = secondIsland.item;
-                check(other && Registry.watches.length === 2, "a second island");
-                // As shell.qml: every island gets each notification.
-                const windows = { forEachWindow: callback => [island, other].forEach(callback), notificationIsResident: id => true };
-                island.shellRootController = windows;
-                other.shellRootController = windows;
+                addSecondIsland();
                 record();
                 island.toggleControlCenterWindow();
             }],
             [300, () => {
-                const other = secondIsland.item;
                 const otherContainer = Registry.watches[1].container;
-                const present = () => [island, other].map(window => window.presentNotificationRecord(urgentRecord(9, "Low tide"), "popup"));
-                const shownOn = present();
-                check(shownOn[0] === false && shownOn[1] === true, "the control center on the first island: the popup on the other only, " + shownOn);
+                check(notifyUrgent(9, "Low tide") === true && !popupIs(9, "Low tide") && otherContainer.openState === "notification",
+                    "the control center on the first island: the popup on the other only");
                 island.toggleControlCenterWindow();
                 checkUrgentBack("two islands, the control center closed", 9, "Low tide");
-                // As the Open pill, Escape and an action of the app's own on the other popup.
-                for (const [what, handle] of [["opened", layer => layer.actionTriggered("default")],
-                        ["closed by Escape", layer => layer.closeRequested()],
-                        ["an app action run", layer => layer.actionTriggered("snooze")]]) {
-                    [island, other].forEach(window => window.removeNotification(9));
+                for (const [what, handle] of popupCloses) {
+                    forget(9);
                     island.toggleControlCenterWindow();
-                    present();
+                    notifyUrgent(9, "Low tide");
                     check(watch().container.islandState === "control_center" && !watch().container.notificationLayerVisible
                         && otherContainer.openState === "notification",
                         what + " on the other island: before, the control center on the first, the popup on the other");
@@ -2281,6 +2331,70 @@ ShellRoot {
                     island.toggleControlCenterWindow();
                     checkNothingAfter(what + " on the other island");
                 }
+            }],
+        ],
+        // A popup shown on two islands: closed by hand on one it closes on the other, also from under the volume
+        // display; run out of time on one it stays on the other.
+        "popup-two-islands": [
+            [300, () => addSecondIsland()],
+            [300, () => {
+                const first = watch().container;
+                const second = Registry.watches[1].container;
+                for (const [what, handle] of popupCloses) {
+                    notify(0);
+                    check(first.openState === "notification" && second.openState === "notification", what + ": before, the popup on both islands");
+                    handle(popupLayer(second));
+                    check(first.openState === "normal" && second.openState === "normal", what + " on one island: closed on both, "
+                        + first.openState + " and " + second.openState);
+                }
+                notify(0);
+                volume();
+                popupLayer(second).closeRequested();
+            }],
+            [1500, () => {
+                const first = watch().container;
+                const second = Registry.watches[1].container;
+                check(first.openState === "normal", "closed on one island during the volume display on the other: not back after it");
+                notify(500);
+                check(second.toggleNotificationExpansionIfNeeded(), "the popup expands on the second island, which ends its timeout");
+            }],
+            [900, () => {
+                const states = [watch(), Registry.watches[1]].map(other => other.container.openState);
+                check(states.join() === "normal,notification", "the popup timed out on the first island: it stays on the second, " + states);
+            }],
+        ],
+        // The list and the timer are flotsam's: an island made later shows what came before it, and a timer outlives
+        // the island it was started on.
+        "island-made-later": [
+            [300, () => {
+                present({ id: 11, appName: "Test", summary: "Quiet", body: "A row in the list" }, "history");
+                addSecondIsland();
+                secondIsland.item.toggleNotificationCenterWindow();
+            }],
+            [400, () => {
+                const second = Registry.watches[1].container;
+                check(showsText(second, "Quiet"), "a notification from before the second island: in its list");
+                secondIsland.item.showTimerWindow();
+                timerPage(second).timerToggleRequested(0, 1);
+                check(second.timerActive && second.timerRemainingSeconds === 60, "a timer started on the second island");
+                secondIsland.active = false;
+            }],
+            [1500, () => {
+                check(timerBubble(watch().container).visible, "the second island gone: the timer shows on the first");
+                secondIsland.active = true;
+                const again = secondIsland.item && Registry.watches[2].container;
+                check(again.timerBubbleWanted && again.timerRemainingSeconds < 60,
+                    "the second island made again: the timer went on, " + again.timerRemainingSeconds + " s left");
+                island.toggleControlCenterWindow();
+                // As a minute later.
+                sharedTimer.deadlineMs = Date.now();
+            }],
+            [1500, () => {
+                check(timerFinishes === 1, "the timer ended once, " + timerFinishes);
+                check(Registry.watches[2].container.openState === "notification", "the timer ended: its notice on the second island");
+                for (const other of [watch(), Registry.watches[2]])
+                    check(!other.container.timerActive && !timerBubble(other.container).visible,
+                        "the timer ended: no timer bubble beside " + other.container.openState);
             }],
         ],
         // Run with none of the machine's fonts; the glance has icons beside text, the clipboard a search field.
@@ -2305,14 +2419,14 @@ ShellRoot {
             [600, () => {
                 check(popupIs(7, "Hello"), "a popup");
                 checkFonts("a popup", ["icon", "text"]);
-                island.removeNotification(7);
+                forget(7);
                 island.toggleControlCenterWindow();
             }],
             [600, () => {
                 check(watch().container.islandState === "control_center", "the control center");
                 checkFonts("the control center", ["icon", "text"]);
                 island.toggleControlCenterWindow();
-                island.presentNotificationRecord({ id: 11, appName: "Test", summary: "Quiet", body: "A row in the list" }, "history");
+                present({ id: 11, appName: "Test", summary: "Quiet", body: "A row in the list" }, "history");
                 island.toggleNotificationCenterWindow();
             }],
             [600, () => {
@@ -2368,8 +2482,24 @@ ShellRoot {
         Text {}
     }
 
+    NotificationLog {
+        id: sharedLog
+        onDisplaced: id => test.droppedRows.push(id)
+    }
+
+    IslandTimer {
+        id: sharedTimer
+        // As shell.qml.
+        onFinished: {
+            test.timerFinishes++;
+            test.present({ id: -1, appName: "Timer", summary: "Time is up!", body: "" }, "popup");
+        }
+    }
+
     DynamicIslandWindow {
         id: island
+        notificationLog: sharedLog
+        islandTimer: sharedTimer
         // Unmapped, so its width stays what it is before Quickshell makes a window.
         screen: Quickshell.screens[0]
         visible: false
@@ -2391,10 +2521,12 @@ ShellRoot {
         }
     }
 
-    // A second island, made by critical-behind-panel-screens only, after the first: its watch is Registry.watches[1].
+    // A second island, made after the first by the scenarios with two: its watch is Registry.watches[1].
     LazyLoader {
         id: secondIsland
         DynamicIslandWindow {
+            notificationLog: sharedLog
+            islandTimer: sharedTimer
             screen: Quickshell.screens[0]
             visible: false
         }

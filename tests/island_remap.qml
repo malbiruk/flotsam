@@ -2,6 +2,8 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
+import "qml/common"
+import "qml/common/NotificationText.js" as NotificationText
 
 // Run by island_remap_tests.py: the real island on every screen, asked for displays over IPC ("remap").
 ShellRoot {
@@ -40,6 +42,14 @@ ShellRoot {
         return find(island.contentItem, item => item.lyricsCavaActive !== undefined);
     }
 
+    NotificationLog {
+        id: sharedLog
+    }
+
+    IslandTimer {
+        id: sharedTimer
+    }
+
     Variants {
         id: islands
         model: Quickshell.screens
@@ -48,6 +58,8 @@ ShellRoot {
             required property var modelData
             screen: modelData
             shellRootController: controller
+            notificationLog: sharedLog
+            islandTimer: sharedTimer
         }
     }
 
@@ -91,9 +103,9 @@ ShellRoot {
         function notify(timeoutMs: int): void {
             test.nextId++;
             test.log("notify " + test.nextId);
-            test.island().presentNotificationRecord(
+            test.island().presentNotificationRecord(NotificationText.normalizeNotification(
                 { id: test.nextId, appName: "Harbour", summary: "Ferry at the pier", body: "Boarding in five minutes",
-                  expireTimeoutMs: timeoutMs, actions: [{ id: "default", text: "" }] }, "popup");
+                  expireTimeoutMs: timeoutMs, actions: [{ id: "default", text: "" }] }), "popup");
             test.watched = test.container(test.island());
             test.log("armed " + test.watched.autoHideTimerStartedAt);
         }

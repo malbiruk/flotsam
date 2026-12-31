@@ -5,6 +5,8 @@ import Quickshell.Services.Notifications
 import Quickshell.Services.SystemTray
 import Quickshell.Wayland
 import IslandBackend
+import "qml/common"
+import "qml/common/NotificationText.js" as NotificationText
 import "qml/island"
 
 Scope {
@@ -385,7 +387,7 @@ Scope {
     property var pendingNotificationActions: ({})
     // Unread: notifications that reached the history while no notification list was open (on any
     // screen) and are still around. Transient ones don't count; ones held back by
-    // do-not-disturb do, and tide's own notices only when a panel kept them from popping up.
+    // do-not-disturb do, and flotsam's own notices only when a panel, or having no island, kept them from popping up.
     property var unreadNotificationIds: ({})
     property int unreadNotificationCount: 0
 
@@ -431,6 +433,11 @@ Scope {
         }
     }
 
+    NotificationLog {
+        id: globalNotificationLog
+        onDisplaced: (id) => shellRoot.setNotificationUnread(id, false)
+    }
+
     function setNotificationUnread(id, unread) {
         if (unread)
             unreadNotificationIds[id] = true;
@@ -450,23 +457,33 @@ Scope {
         return -internalNotificationSerial;
     }
 
-    // Tide's own feedback (e.g. the recorder's): in every island's history, as a pop-up on one
-    // island only (popupWindow, else the first), and not as a pop-up during Do Not Disturb unless
-    // urgent (shown as critical, like a failed screen lock).
-    function showInternalNotice(appName, summary, body, popupWindow, urgent) {
-        const record = { id: nextInternalNotificationId(), appName: appName, summary: summary, body: body,
-                         urgency: urgent ? NotificationUrgency.Critical : NotificationUrgency.Normal };
-        let target = popupWindow || null;
-        if (!target)
-            shellRoot.forFocusedWindow((window) => target = window);
-        // Behind a panel the popup does not show: the notice is then unread, as a daemon one is.
+    // The list first, then the pop-ups. Returns whether an island shows one.
+    function presentRecord(record, mode) {
+        if (!record.transient) {
+            if (mode === "update")
+                globalNotificationLog.update(record);
+            else
+                globalNotificationLog.add(record);
+        }
+        let shown = false;
         shellRoot.forEachWindow((window) => {
-            if (!window.presentNotificationRecord)
-                return;
-            const popup = window === target && (urgent || !focusEnabled);
-            if (!window.presentNotificationRecord(record, popup ? "popup" : "history") && popup)
-                shellRoot.setNotificationUnread(record.id, true);
+            if (window.presentNotificationRecord(record, mode))
+                shown = true;
         });
+        return shown;
+    }
+
+    // flotsam's own feedback (e.g. the recorder's), not as a pop-up during Do Not Disturb unless
+    // urgent (shown as critical, like a failed screen lock).
+    function showInternalNotice(appName, summary, body, urgent) {
+        const record = NotificationText.normalizeNotification({
+            id: nextInternalNotificationId(), appName: appName, summary: summary, body: body,
+            urgency: urgent ? NotificationUrgency.Critical : NotificationUrgency.Normal });
+        const popup = urgent || !focusEnabled;
+        // Behind a panel or without an island the pop-up does not show: the notice is then unread,
+        // as a daemon one is.
+        if (!presentRecord(record, popup ? "popup" : "history") && popup)
+            setNotificationUnread(record.id, true);
     }
 
     // Once after the move from Tide Island's settings (common/ConfigDir.h). One notice at a time,
@@ -482,11 +499,11 @@ Scope {
             if (notices === null)
                 notices = shellRoot.updateNotices(UserConfig.readUpdateRecord());
             let resting = true;
-            shellRoot.forFocusedWindow((window) => resting = window.autoHideRestingState);
-            if (resting && notices.length > 0 && (notices[0][3] || !shellRoot.focusEnabled)) {
+            shellRoot.forEachWindow((window) => resting = resting && window.autoHideRestingState);
+            if (resting && notices.length > 0 && (notices[0][2] || !shellRoot.focusEnabled)) {
                 const notice = notices.shift();
                 shellRoot.showInternalNotice("flotsam", ...notice);
-                if (notice[3])
+                if (notice[2])
                     UserConfig.markPasswordNoticeShown();
             }
             if (notices.length === 0) {
@@ -510,7 +527,7 @@ Scope {
                 + (update.password === "deleted" ? "It is deleted now. Copies in backups or dotfiles remain, so "
                     : "Delete the tlpSudoPassword line from " + oldDir + "/userconfig.json and " + dir
                       + "/userconfig.json. Copies in backups or dotfiles remain too, so ")
-                + "change the password if others can read them.", null, true]);
+                + "change the password if others can read them.", true]);
         }
         // Only what is on.
         const lyrics = UserConfig.lyricsEnabled;
@@ -532,6 +549,14 @@ Scope {
         return notices;
     }
 
+    IslandTimer {
+        id: globalIslandTimer
+        onFinished: {
+            shellRoot.showInternalNotice("Timer", "Time is up!", "Timer countdown finished");
+            timerAlarmSound.running = true;
+        }
+    }
+
     // Rings even during Do Not Disturb: the user set the timer themselves.
     Process {
         id: timerAlarmSound
@@ -551,7 +576,7 @@ Scope {
         target: SystemServices
 
         function onNoticeRequested(appName, summary, body, urgent) {
-            shellRoot.showInternalNotice(appName, summary, body, null, urgent);
+            shellRoot.showInternalNotice(appName, summary, body, urgent);
         }
     }
 
@@ -645,7 +670,7 @@ Scope {
         if (!trackedNotifications[notification.id])
             return;
 
-        const record = notificationRecord(notification);
+        const record = NotificationText.normalizeNotification(notificationRecord(notification));
         // Do-not-disturb: no popups except critical ones; everything still goes to the history.
         if (mode === "popup" && focusEnabled && record.urgency !== NotificationUrgency.Critical)
             mode = "history";
@@ -662,10 +687,7 @@ Scope {
             }
         }
 
-        shellRoot.forEachWindow((window) => {
-            if (window.presentNotificationRecord)
-                window.presentNotificationRecord(record, mode);
-        });
+        presentRecord(record, mode);
     }
 
     function expireTransientNotifications() {
@@ -708,10 +730,8 @@ Scope {
         delete pendingNotificationActions[id];
         if (unreadNotificationIds[id])
             setNotificationUnread(id, false);
-        shellRoot.forEachWindow((window) => {
-            if (window.removeNotification)
-                window.removeNotification(id);
-        });
+        globalNotificationLog.drop(id);
+        shellRoot.forEachWindow((window) => window.removeNotification(id));
     }
 
     // Keep at most maxTrackedNotifications (transient ones don't count); the least recently
@@ -746,10 +766,9 @@ Scope {
         const ids = Object.keys(trackedNotifications);
         for (let i = 0; i < ids.length; i++)
             dismissNotification(Number(ids[i]));
-        shellRoot.forEachWindow((window) => {
-            if (window.clearNotificationHistory)
-                window.clearNotificationHistory();
-        });
+        globalNotificationLog.clear();
+        // Also flotsam's own notices, which no daemon dismissal reaches.
+        shellRoot.forEachWindow((window) => window.clearNotificationPopup());
         markNotificationsRead();
     }
 
@@ -1340,10 +1359,11 @@ Scope {
 
         // islandOutputs limits the islands to the named outputs, and with them every popup, OSD
         // and notification. When none of them is connected, every output gets one.
+        // While no output is connected, Qt reports a placeholder screen without a name.
         model: {
             // Registers flotsam's fonts before the windows exist: TextMetrics doesn't follow fonts added later.
             ShellFonts.textFamily;
-            const screens = Quickshell.screens;
+            const screens = Array.from(Quickshell.screens).filter((screen) => screen.name !== "");
             const wanted = UserConfig.islandOutputs;
             const matched = [];
             for (let index = 0; index < screens.length; index++) {
@@ -1354,15 +1374,12 @@ Scope {
         }
 
         DynamicIslandWindow {
-            id: islandWindow
             required property var modelData
 
             screen: modelData
             shellRootController: shellRoot
-            onTimerFinished: {
-                shellRoot.showInternalNotice("Timer", "Time is up!", "Timer countdown finished", islandWindow);
-                timerAlarmSound.running = true;
-            }
+            notificationLog: globalNotificationLog
+            islandTimer: globalIslandTimer
         }
     }
 

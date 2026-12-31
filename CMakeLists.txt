@@ -443,6 +443,11 @@ if(BUILD_TESTING)
     add_test(NAME resting_island COMMAND resting_island_tests)
     set_tests_properties(resting_island PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
 
+    add_executable(island_timer_tests tests/island_timer_tests.cpp)
+    target_link_libraries(island_timer_tests PRIVATE Qt6::Qml Qt6::Test)
+    target_compile_definitions(island_timer_tests PRIVATE SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+    add_test(NAME island_timer COMMAND island_timer_tests)
+
     # On the minimal platform: offscreen shows no drag preview.
     add_executable(file_shelf_drag_tests tests/file_shelf_drag_tests.cpp)
     target_link_libraries(file_shelf_drag_tests PRIVATE Qt6::Gui Qt6::Qml Qt6::Quick Qt6::Test)

@@ -4,7 +4,6 @@ import Quickshell.Wayland
 import Quickshell.Services.Mpris
 import IslandBackend
 import "qml/common"
-import "qml/common/NotificationText.js" as NotificationText
 import "qml/controlcenter"
 import "qml/connectivity"
 import "qml/island"
@@ -12,7 +11,9 @@ import "qml/island"
 PanelWindow {
     id: root
     property var shellRootController: null
-    signal timerFinished()
+    // Shared by all islands (shell.qml).
+    required property NotificationLog notificationLog
+    required property IslandTimer islandTimer
 
     // The screen edge the island lives on. At the bottom everything mirrors vertically: the
     // capsule rests on the bottom margin and grows upward, side popups align with its bottom
@@ -767,21 +768,20 @@ PanelWindow {
         setConnectivityDetailVisible("audio_input", false);
     }
 
-    // Called by the notification daemon in shell.qml with a record and a mode:
-    // "popup" (show + history), "update" (refresh in place), "history" (record only).
+    // Called by shell.qml with a normalized record and a mode: "popup" (show), "update" (refresh the
+    // popup in place), "history" (no popup). The record is in notificationLog already.
     // Returns whether the popup was shown.
     function presentNotificationRecord(record, mode) {
         return islandContainer.presentNotificationRecord(record, mode);
     }
 
+    // Closes the notification's popup here, shown or held.
     function removeNotification(id) {
         islandContainer.removeNotificationById(id);
     }
 
-    function clearNotificationHistory() {
-        islandContainer.notificationHistoryModel.clear();
-        // Also the held popup, which no daemon dismissal reaches.
-        islandContainer.heldPopup = "";
+    function clearNotificationPopup() {
+        islandContainer.removeNotificationById(islandContainer.notificationId);
     }
 
     // The daemon lives in shell.qml (shellRootController); it owns the Notification objects.
@@ -808,23 +808,15 @@ PanelWindow {
             && shellRootController.notificationIsResident(details.id));
         if (dismissAfter && !invoked && !resident)
             root.dismissNotification(details.id);
-        root.dropHeldPopupEverywhere(details.id);
+        root.closePopupEverywhere(details.id);
     }
 
-    // Opened or read on one screen, it does not pop up on another as a panel there closes.
-    function dropHeldPopupEverywhere(id) {
+    // Opened, read or closed by hand on one screen, a popup closes on every screen, held ones too.
+    function closePopupEverywhere(id) {
         if (shellRootController && shellRootController.forEachWindow)
-            shellRootController.forEachWindow((window) => {
-                if (window.dropHeldPopup)
-                    window.dropHeldPopup(id);
-            });
+            shellRootController.forEachWindow((window) => window.removeNotification(id));
         else
-            dropHeldPopup(id);
-    }
-
-    function dropHeldPopup(id) {
-        if (islandContainer.notificationId === id)
-            islandContainer.heldPopup = "";
+            removeNotification(id);
     }
 
     function showClockWindow() {
@@ -1257,7 +1249,6 @@ PanelWindow {
         property string transientCapsuleIcon: ""
         property real transientCapsuleProgress: -1.0
         property string transientCapsuleText: ""
-        property var notificationHistoryModel: ListModel {}
         readonly property var cavaLevels: systemState.cavaLevels
         property bool hoverExpandedActive: false
         onIslandStateChanged: {
@@ -1355,18 +1346,12 @@ PanelWindow {
         }
         property bool expandedPlayerKeyboardFocusRequested: false
         property bool openTimerPageWhenExpanded: false
-        property int timerSelectedHours: 0
-        property int timerSelectedMinutes: 5
-        property int timerTotalSeconds: 300
-        property int timerRemainingSeconds: 0
-        property bool timerRunning: false
-        // Wall-clock, so the countdown keeps going while the machine sleeps (Timer's clock is monotonic).
-        property real timerDeadlineMs: 0
-        onTimerRunningChanged: {
-            if (timerRunning)
-                timerDeadlineMs = Date.now() + timerRemainingSeconds * 1000;
-        }
-        property bool timerActive: false
+        readonly property int timerSelectedHours: root.islandTimer.selectedHours
+        readonly property int timerSelectedMinutes: root.islandTimer.selectedMinutes
+        readonly property int timerTotalSeconds: root.islandTimer.totalSeconds
+        readonly property int timerRemainingSeconds: root.islandTimer.remainingSeconds
+        readonly property bool timerRunning: root.islandTimer.running
+        readonly property bool timerActive: root.islandTimer.active
         property bool timerCompletionAnimating: false
         property real timerCompletionPulse: 0
         property real timerCompletionFlash: 0
@@ -1514,7 +1499,7 @@ PanelWindow {
 
                 if (islandContainer.islandState !== "normal") {
                     if (islandContainer.islandState === "notification")
-                        islandContainer.closeNotificationPopup();
+                        root.closePopupEverywhere(islandContainer.notificationId);
                     else
                         islandContainer.smartRestoreState();
                     event.accepted = true;
@@ -1786,48 +1771,6 @@ PanelWindow {
             expandedPlayerKeyboardFocusRequested = false;
         }
 
-        function clampTimerInput(value, minValue, maxValue) {
-            const parsed = parseInt(value, 10);
-            if (isNaN(parsed)) return minValue;
-            return Math.max(minValue, Math.min(maxValue, parsed));
-        }
-
-        function syncTimerDuration(hours, minutes) {
-            cancelTimerCompletionAnimation();
-            timerSelectedHours = clampTimerInput(hours, 0, 23);
-            timerSelectedMinutes = clampTimerInput(minutes, 0, 59);
-            timerTotalSeconds = timerSelectedHours * 3600 + timerSelectedMinutes * 60;
-            timerRemainingSeconds = 0;
-            timerRunning = false;
-            timerActive = false;
-        }
-
-        function toggleTimer(hours, minutes) {
-            if (timerCompletionAnimating)
-                cancelTimerCompletionAnimation();
-
-            if (timerRunning) {
-                timerRunning = false;
-                return;
-            }
-
-            if (!timerActive || timerRemainingSeconds <= 0) {
-                syncTimerDuration(hours, minutes);
-                timerRemainingSeconds = timerTotalSeconds;
-                timerActive = timerRemainingSeconds > 0;
-            }
-
-            if (timerRemainingSeconds > 0)
-                timerRunning = true;
-        }
-
-        function resetTimer() {
-            cancelTimerCompletionAnimation();
-            timerRemainingSeconds = 0;
-            timerRunning = false;
-            timerActive = false;
-        }
-
         function startTimerCompletionAnimation() {
             timerCompletionPulse = 0;
             timerCompletionFlash = 0;
@@ -1912,39 +1855,7 @@ PanelWindow {
             enterState("split");
         }
 
-        // Normalizes a notification record (from the daemon or tide itself) for display.
-        function normalizeNotification(raw) {
-            const actions = [];
-            const rawActions = raw.actions || [];
-            for (let i = 0; i < rawActions.length; i++)
-                actions.push(rawActions[i]);
-
-            // Markup becomes plain text; the body keeps its line breaks and http(s) links. Senders
-            // control these strings, so they are cut to 16 KB before any formatting.
-            const limited = value => {
-                const text = value === undefined || value === null ? "" : String(value);
-                return text.length > 16384 ? text.slice(0, 16384) : text;
-            };
-            const cleanedAppName = NotificationText.oneLine(NotificationText.fromMarkup(limited(raw.appName), false));
-            const cleanedSummary = NotificationText.oneLine(NotificationText.fromMarkup(limited(raw.summary), false));
-            const cleanedBody = NotificationText.fromMarkup(limited(raw.body), true);
-            return {
-                id: typeof raw.id === "number" ? raw.id : 0,
-                appName: cleanedAppName !== "" ? cleanedAppName : "Notification",
-                appIcon: raw.appIcon || "",
-                summary: cleanedSummary !== "" ? cleanedSummary
-                    : (cleanedBody !== "" ? NotificationText.oneLine(cleanedBody) : "New notification"),
-                body: cleanedSummary !== "" ? cleanedBody : "",
-                actions: actions,
-                imagePath: raw.imagePath || "",
-                urgency: typeof raw.urgency === "number" ? raw.urgency : 1,
-                expireTimeoutMs: typeof raw.expireTimeoutMs === "number" ? raw.expireTimeoutMs : -1,
-                transient: !!raw.transient
-            };
-        }
-
-        function presentNotificationRecord(raw, mode) {
-            const record = normalizeNotification(raw);
+        function presentNotificationRecord(record, mode) {
             if (mode === "update") {
                 updateNotificationRecord(record);
                 return false;
@@ -1952,10 +1863,6 @@ PanelWindow {
 
             const popupBlocked = mode !== "popup" || userPanelOpen
                 || (root.powerDetailStandalone && root.powerConnectivityDetailOpen);
-            // Everything but transient notifications reaches the history, so tide's own feedback
-            // (negative ids) is still there when the popup is blocked.
-            if (!record.transient)
-                addNotificationToHistory(record);
             if (popupBlocked) {
                 // A critical one shows once the panel or the battery popup in front of it closes. Not
                 // behind the notification list, which shows it.
@@ -2028,18 +1935,8 @@ PanelWindow {
             };
         }
 
-        // replaces_id update: refresh the history entry in place, and the popup only if it is
-        // currently showing this notification.
+        // replaces_id update: refresh the popup if it shows this notification or is held with it.
         function updateNotificationRecord(record) {
-            if (notificationHistoryModel && !record.transient) {
-                for (let i = 0; i < notificationHistoryModel.count; i++) {
-                    const item = notificationHistoryModel.get(i);
-                    if (item && item.id === record.id) {
-                        notificationHistoryModel.set(i, notificationHistoryEntry(record, item.count || 1));
-                        break;
-                    }
-                }
-            }
             if (islandState === "notification" && notificationId === record.id) {
                 setNotificationPopupContent(record);
                 if (!notificationExpanded)
@@ -2054,80 +1951,7 @@ PanelWindow {
             }
         }
 
-        function notificationHistoryEntry(record, count) {
-            return {
-                id: record.id,
-                appName: record.appName,
-                appIcon: record.appIcon,
-                summary: record.summary,
-                body: record.body,
-                actions: record.actions,
-                imagePath: record.imagePath,
-                urgency: record.urgency,
-                timestamp: new Date(),
-                count: count
-            };
-        }
-
-        // Store in notification history: an update of the same id replaces its entry; identical
-        // content is aggregated with a count, unless the older one is more urgent.
-        function addNotificationToHistory(record) {
-            if (!notificationHistoryModel)
-                return;
-
-            let existingIndex = -1;
-            let count = 1;
-            for (let i = 0; i < notificationHistoryModel.count; i++) {
-                const item = notificationHistoryModel.get(i);
-                if (item && record.id !== 0 && item.id === record.id) {
-                    existingIndex = i;
-                    count = item.count || 1;
-                    break;
-                }
-                if (existingIndex === -1 && item && item.appName === record.appName
-                        && item.summary === record.summary && item.body === record.body
-                        && item.urgency <= record.urgency) {
-                    existingIndex = i;
-                    count = (item.count || 1) + 1;
-                }
-            }
-            if (existingIndex !== -1) {
-                const mergedId = notificationHistoryModel.get(existingIndex).id;
-                notificationHistoryModel.remove(existingIndex);
-                if (mergedId !== record.id && root.shellRootController && root.shellRootController.setNotificationUnread)
-                    root.shellRootController.setNotificationUnread(mergedId, false);
-            }
-
-            notificationHistoryModel.insert(0, notificationHistoryEntry(record, count));
-            trimNotificationHistory();
-        }
-
-        // Real notifications and tide's own notices have separate caps, so feedback never
-        // pushes real notifications out. One that falls out no longer counts as unread.
-        function trimNotificationHistory() {
-            let real = 0;
-            let internal = 0;
-            for (let i = 0; i < notificationHistoryModel.count; i++) {
-                const id = notificationHistoryModel.get(i).id;
-                const kept = id < 0 ? ++internal <= 10 : ++real <= 50;
-                if (kept)
-                    continue;
-                notificationHistoryModel.remove(i);
-                i--;
-                if (root.shellRootController && root.shellRootController.setNotificationUnread)
-                    root.shellRootController.setNotificationUnread(id, false);
-            }
-        }
-
-        // The notification was dismissed or closed by its sender: drop it everywhere.
         function removeNotificationById(notifId) {
-            if (notificationHistoryModel) {
-                for (let i = notificationHistoryModel.count - 1; i >= 0; i--) {
-                    const item = notificationHistoryModel.get(i);
-                    if (item && item.id === notifId)
-                        notificationHistoryModel.remove(i);
-                }
-            }
             if (islandState === "notification" && notificationId === notifId)
                 smartRestoreState();
             else if (heldPopup !== "" && notificationId === notifId)
@@ -2195,12 +2019,6 @@ PanelWindow {
                 startTransientSlideOut();
             else
                 restoreRestingCapsule();
-        }
-
-        // Escape: closed by the user here, it does not pop up on another screen later.
-        function closeNotificationPopup() {
-            root.dropHeldPopupEverywhere(notificationId);
-            smartRestoreState();
         }
 
         function showExpandedPlayer(autoOpened) {
@@ -2289,23 +2107,10 @@ PanelWindow {
                     islandContainer.smartRestoreState();
             }
         }
-        Timer {
-            id: islandTimerTick
-            interval: 250
-            repeat: true
-            running: islandContainer.timerRunning
-            onTriggered: {
-                const nextRemainingSeconds = Math.max(0, Math.ceil((islandContainer.timerDeadlineMs - Date.now()) / 1000));
-                if (nextRemainingSeconds <= 0) {
-                    islandContainer.startTimerCompletionAnimation();
-                    islandContainer.timerRemainingSeconds = 0;
-                    islandContainer.timerRunning = false;
-                    islandContainer.timerActive = false;
-                    root.timerFinished();
-                } else {
-                    islandContainer.timerRemainingSeconds = nextRemainingSeconds;
-                }
-            }
+        Connections {
+            target: root.islandTimer
+            function onFinished() { islandContainer.startTimerCompletionAnimation(); }
+            function onWasReset() { islandContainer.cancelTimerCompletionAnimation(); }
         }
         Timer {
             id: osdProgressAnimationReset
@@ -2694,8 +2499,7 @@ PanelWindow {
                         // Opening is the Open pill's job, expanding the chevron's.
                         if (root.shellRootController && root.shellRootController.setNotificationUnread)
                             root.shellRootController.setNotificationUnread(islandContainer.notificationId, false);
-                        root.dropHeldPopupEverywhere(islandContainer.notificationId);
-                        islandContainer.smartRestoreState();
+                        root.closePopupEverywhere(islandContainer.notificationId);
                         return;
                     }
 
@@ -2926,12 +2730,12 @@ PanelWindow {
                         onKeyboardFocusReleased: islandContainer.releaseExpandedPlayerKeyboardFocus()
                         onPreviousRequested: mediaController.previous()
                         onTimerToggleRequested: function(hours, minutes) {
-                            islandContainer.toggleTimer(hours, minutes);
+                            root.islandTimer.toggle(hours, minutes);
                         }
-                        onTimerResetRequested: islandContainer.resetTimer()
+                        onTimerResetRequested: root.islandTimer.reset()
                         onTimerDurationRequested: function(hours, minutes) {
                             if (!islandContainer.timerActive)
-                                islandContainer.syncTimerDuration(hours, minutes);
+                                root.islandTimer.sync(hours, minutes);
                         }
                     }
                 }
@@ -2974,12 +2778,10 @@ PanelWindow {
                                 root.activateNotification(details, false);
                             else {
                                 root.invokeNotificationAction(details.id, actionKey);
-                                root.dropHeldPopupEverywhere(details.id);
+                                root.closePopupEverywhere(details.id);
                             }
-                            if (islandContainer.islandState === "notification")
-                                islandContainer.smartRestoreState();
                         }
-                        onCloseRequested: islandContainer.closeNotificationPopup()
+                        onCloseRequested: root.closePopupEverywhere(islandContainer.notificationId)
                         onDismissRequested: {
                             root.dismissNotification(islandContainer.notificationId);
                             if (islandContainer.islandState === "notification")
@@ -3331,6 +3133,7 @@ PanelWindow {
 
         Item {
             id: timerBubble
+            objectName: "timerBubble"
 
             property bool mounted: islandContainer.timerBubbleWanted
             property real reveal: islandContainer.timerBubbleWanted ? 1 : 0
@@ -3421,13 +3224,6 @@ PanelWindow {
                 id: timerBubbleCompletionAnimation
 
                 running: islandContainer.timerCompletionAnimating
-
-                onStarted: {
-                    timerBubbleShowAnimation.stop();
-                    timerBubbleHideAnimation.stop();
-                    timerBubble.mounted = true;
-                    timerBubble.reveal = 1;
-                }
 
                 onStopped: {
                     if (islandContainer.timerCompletionAnimating)

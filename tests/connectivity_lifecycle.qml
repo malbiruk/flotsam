@@ -157,6 +157,8 @@ ShellRoot {
 
     DynamicIslandWindow {
         id: island
+        notificationLog: NotificationLog {}
+        islandTimer: IslandTimer {}
         screen: Quickshell.screens[0]
         // An unmapped layer window otherwise has no configured output width.
         implicitWidth: 1280
