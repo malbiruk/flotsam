@@ -53,6 +53,7 @@ CASES = [
     ("from-hidden-slid", {"islandAutoHideEnabled": True}, {}),
     ("from-visible", {"islandAutoHideEnabled": False}, {}),
     ("panels", {"islandAutoHideEnabled": True}, {}),
+    ("wifi-password", {"islandAutoHideEnabled": False}, {}),
     # The Timer firing early: the popup and the volume display still last their time.
     ("wall-clock", {"islandAutoHideEnabled": False}, {}),
     # A popup under the volume display comes back after it: timed, ended early, critical, in Always, not exposed.

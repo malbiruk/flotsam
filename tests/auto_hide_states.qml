@@ -1246,6 +1246,19 @@ ShellRoot {
                 check(island.shellRootController.unread.indexOf(9) !== -1, "a row that arrived behind the control center stays unread");
             }],
         ]),
+        "wifi-password": [
+            [50, () => island.toggleControlCenterWindow()],
+            [300, () => {
+                const center = island.controlCenterRef;
+                WifiController.passwordRequested("Home");
+                check(center.wifiPendingPasswordSsid === "", "no password field with the Wi-Fi panel closed");
+                center.setConnectivityPanelOpen("wifi", true);
+                WifiController.passwordRequested("Home");
+                check(center.wifiPendingPasswordSsid === "Home", "a wrong password opens the field of the Wi-Fi panel");
+                WifiController.passwordRequested("Guest");
+                check(center.wifiPendingPasswordSsid === "Home", "an open field stays with its network");
+            }],
+        ],
         // The popup and the volume display last their time on the wall clock, whenever the Timer fires.
         "wall-clock": [
             [300, () => notify(2000)],

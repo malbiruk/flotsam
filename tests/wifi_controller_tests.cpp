@@ -11,6 +11,7 @@
 #include <QProcess>
 #include <QQmlComponent>
 #include <QQmlEngine>
+#include <QSignalSpy>
 #include <QThread>
 #include <QtTest>
 #include <cstdio>
@@ -20,10 +21,14 @@ using Paths = QList<QDBusObjectPath>;
 using Settings = QMap<QString, QVariantMap>;
 using ManagedObjects = QMap<QDBusObjectPath, Settings>;
 using OrderedNetworks = QList<std::pair<QDBusObjectPath, qint16>>;
+using Numbers = QList<QList<uint>>;
+using Maps = QList<QVariantMap>;
 Q_DECLARE_METATYPE(Paths)
 Q_DECLARE_METATYPE(Settings)
 Q_DECLARE_METATYPE(ManagedObjects)
 Q_DECLARE_METATYPE(OrderedNetworks)
+Q_DECLARE_METATYPE(Numbers)
+Q_DECLARE_METATYPE(Maps)
 
 namespace {
 constexpr auto nmService = "org.freedesktop.NetworkManager";
@@ -32,6 +37,13 @@ constexpr auto nmDevice = "/org/freedesktop/NetworkManager/Devices/1";
 constexpr auto nmAp = "/org/freedesktop/NetworkManager/AccessPoint/";
 constexpr auto propertiesInterface = "org.freedesktop.DBus.Properties";
 constexpr auto testInterface = "io.github.malbiruk.flotsam.Test";
+
+// What the bus carried, with every nested value and its type.
+QString contents(const QDBusMessage &message) {
+    QString text;
+    QDebug(&text) << message;
+    return text.section("contents=", 1);
+}
 
 // A separate process owns the fake services so delayed replies exercise real
 // D-Bus dispatch, rather than Qt's same-process method-call shortcut.
@@ -47,6 +59,9 @@ public:
                 m_delay = config.value("delay", m_delay).toInt();
                 m_failList = config.value("failList", m_failList).toBool();
                 m_connected = config.value("connected", m_connected).toBool();
+                m_guestSecure = config.value("guestSecure", m_guestSecure).toBool();
+                m_security = config.value("security").isValid() ? qdbus_cast<QVariantMap>(config.value("security")) : m_security;
+                m_updateError = config.value("updateError", m_updateError).toString();
                 const bool enabled = config.value("enabled", m_enabled).toBool();
                 const bool changed = enabled != m_enabled;
                 m_enabled = enabled;
@@ -58,6 +73,17 @@ public:
                 }
             } else if (message.member() == QLatin1String("Counters")) {
                 bus.send(message.createReply(QList<QVariant> {m_counters}));
+            } else if (message.member() == QLatin1String("DeviceState")) {
+                bus.send(message.createReply());
+                auto signal = QDBusMessage::createSignal(nmDevice, "org.freedesktop.NetworkManager.Device", "StateChanged");
+                signal.setArguments({message.arguments().at(0).toUInt(), 50u, message.arguments().at(1).toUInt()});
+                bus.send(signal);
+            } else if (message.member() == QLatin1String("RemoveConnection")) {
+                bus.send(message.createReply());
+                auto signal = QDBusMessage::createSignal("/org/freedesktop/NetworkManager/Settings",
+                                                         "org.freedesktop.NetworkManager.Settings", "ConnectionRemoved");
+                signal.setArguments({QVariant::fromValue(QDBusObjectPath(message.arguments().at(0).toString()))});
+                bus.send(signal);
             } else if (message.member() == QLatin1String("EmitNetworkAdded")) {
                 bus.send(message.createReply());
                 auto signal = QDBusMessage::createSignal("/", "org.freedesktop.DBus.ObjectManager", "InterfacesAdded");
@@ -94,7 +120,7 @@ public:
                 const auto id = message.path().section('/', -1).toInt();
                 const QByteArray ssid = id <= 2 ? "Home" : (id == 3 ? "Cafe" : "Guest");
                 values = {{"Ssid", ssid}, {"Strength", uchar(id == 1 ? 35 : (id == 2 ? 85 : 70))},
-                          {"Flags", uint(id <= 2 ? 1 : 0)}, {"WpaFlags", uint(0)}, {"RsnFlags", uint(0)}};
+                          {"Flags", uint(id <= 2 || (id == 4 && m_guestSecure) ? 1 : 0)}, {"WpaFlags", uint(0)}, {"RsnFlags", uint(0)}};
                 delayed = true;
             }
             arguments = {values};
@@ -110,9 +136,30 @@ public:
             count("savedReads");
             arguments = {QVariant::fromValue(Paths {QDBusObjectPath("/saved/1")})};
         } else if (message.member() == QLatin1String("GetSettings")) {
-            const Settings settings {{"connection", {{"type", "802-11-wireless"}}},
-                                     {"802-11-wireless", {{"ssid", QByteArray("Home")}}}};
+            const Maps addresses {{{"address", "192.168.1.5"}, {"prefix", 24u}}};
+            const Settings settings {
+                {"connection", {{"id", "Home"}, {"type", "802-11-wireless"}, {"permissions", QStringList {}}, {"timestamp", quint64(1)}}},
+                {"802-11-wireless", {{"ssid", QByteArray("Home")}, {"mac-address", QByteArray("")}, {"seen-bssids", QStringList {"AA:BB"}}}},
+                {"802-11-wireless-security", m_security},
+                {"ipv4", {{"addresses", QVariant::fromValue(Numbers {{84257984u, 24u, 0u}})}, {"address-data", QVariant::fromValue(addresses)},
+                          {"routes", QVariant::fromValue(Numbers {})}, {"route-data", QVariant::fromValue(Maps {})}}},
+                {"proxy", {}}
+            };
             arguments = {QVariant::fromValue(settings)};
+        } else if (message.member() == QLatin1String("AddAndActivateConnection") || message.member() == QLatin1String("ActivateConnection")
+                   || message.member() == QLatin1String("Update2")) {
+            m_counters["joinCalls"] = m_counters.value("joinCalls").toStringList()
+                << message.member() + " " + message.path() + " " + contents(message);
+            if (message.member() == QLatin1String("Update2") && !m_updateError.isEmpty()) {
+                bus.send(message.createErrorReply("org.freedesktop.NetworkManager.Settings.Connection.InvalidProperty", m_updateError));
+                return true;
+            }
+            const auto active = QVariant::fromValue(QDBusObjectPath("/active/1"));
+            if (message.member() == QLatin1String("AddAndActivateConnection"))
+                arguments = {QVariant::fromValue(QDBusObjectPath("/saved/new")), active};
+            else if (message.member() == QLatin1String("ActivateConnection"))
+                arguments = {active};
+            delayed = true;
         } else if (message.member() == QLatin1String("RequestScan") || message.member() == QLatin1String("Scan")) {
             count("scans");
         } else if (message.member() == QLatin1String("GetManagedObjects")) {
@@ -152,6 +199,9 @@ private:
     bool m_enabled = true;
     bool m_failList = false;
     bool m_connected = true;
+    bool m_guestSecure = false;
+    QVariantMap m_security {{"key-mgmt", "wpa-psk"}, {"psk-flags", 1u}};
+    QString m_updateError;
     int m_delay = 0;
     QVariantMap m_counters;
 };
@@ -180,6 +230,15 @@ private:
     }
     void configure(const QVariantMap &config) { control("Configure", {config}); }
     QVariantMap counters() { return control("Counters"); }
+    void deviceState(uint state, uint reason) { control("DeviceState", {state, reason}); }
+    QStringList joinCalls() { return counters().value("joinCalls").toStringList(); }
+    // Not connected, the networks listed: Home is saved, Guest is new and has a password.
+    void startForJoin(WifiController &wifi) {
+        QTRY_COMPARE(wifi.networks()->rowCount(), 3);
+        configure({{"connected", false}, {"guestSecure", true}});
+        wifi.refreshNetworks();
+        QTRY_COMPARE(wifi.currentSsid(), QString());
+    }
     static QVariant row(WifiController &wifi, int index, int role) {
         return wifi.networks()->data(wifi.networks()->index(index, 0), role);
     }
@@ -339,6 +398,193 @@ private slots:
         QCOMPARE(wifi.networks()->rowCount(), 3);
     }
 
+    void joinedNetworkReconnectsByItself() {
+        startService();
+        WifiController wifi;
+        startForJoin(wifi);
+        wifi.connectToNetwork("Guest", "a password");
+        QTRY_COMPARE(wifi.infoMessage(), QString("Connecting to Guest..."));
+        QCOMPARE(joinCalls().size(), 1);
+        QVERIFY2(joinCalls().first().startsWith("AddAndActivateConnection"), qPrintable(joinCalls().first()));
+        QVERIFY2(!joinCalls().first().contains("autoconnect"), qPrintable(joinCalls().first()));
+        configure({{"connected", true}}); // The network before it is still there.
+        wifi.refreshNetworks();
+        QTRY_COMPARE(wifi.currentSsid(), QString("Home"));
+        QCOMPARE(wifi.infoMessage(), QString("Connecting to Guest..."));
+        deviceState(100, 0);
+        QTRY_COMPARE(wifi.infoMessage(), QString());
+        QCOMPARE(wifi.errorMessage(), QString());
+    }
+
+    void wrongPasswordCanBeTypedAgain_data() {
+        QTest::addColumn<QString>("ssid");
+        QTest::addColumn<QString>("password");
+        QTest::addColumn<QString>("profile");
+        QTest::newRow("new") << "Guest" << "wrong password" << "/saved/new";
+        QTest::newRow("saved") << "Home" << "" << "/saved/1";
+    }
+
+    void wrongPasswordCanBeTypedAgain() {
+        QFETCH(QString, ssid);
+        QFETCH(QString, password);
+        QFETCH(QString, profile);
+        startService();
+        WifiController wifi;
+        startForJoin(wifi);
+        QSignalSpy asked(&wifi, &WifiController::passwordRequested);
+        wifi.connectToNetwork(ssid, password);
+        QTRY_COMPARE(wifi.infoMessage(), "Connecting to " + ssid + "...");
+        deviceState(60, 8); // An agent may still ask.
+        QTest::qWait(50);
+        QCOMPARE(asked.count(), 0);
+        deviceState(120, 7);
+        deviceState(30, 0);
+        QTRY_COMPARE(asked.count(), 1);
+        QCOMPARE(asked.first().first().toString(), ssid);
+        QCOMPARE(wifi.errorMessage(), "Couldn't join " + ssid + ". The password may be wrong.");
+        QCOMPARE(wifi.infoMessage(), QString());
+
+        // The new password may wait for polkit; the island doesn't.
+        configure({{"delay", 300}});
+        const auto before = joinCalls().size();
+        QElapsedTimer elapsed;
+        elapsed.start();
+        wifi.connectToNetwork(ssid, "right password");
+        QVERIFY(elapsed.elapsed() < 100);
+        QVERIFY(wifi.busy());
+        QTRY_COMPARE(wifi.infoMessage(), "Connecting to " + ssid + "...");
+        QVERIFY(!wifi.busy());
+        const auto calls = joinCalls().mid(before);
+        QCOMPARE(calls.size(), 2);
+        configure({{"security", QVariantMap {{"key-mgmt", "wpa-psk"}, {"psk", "right password"}, {"psk-flags", 0u}}}});
+        const auto expected = QDBusConnection::systemBus().call(QDBusMessage::createMethodCall(
+            nmService, profile, "org.freedesktop.NetworkManager.Settings.Connection", "GetSettings"));
+        auto settings = contents(expected);
+        settings.truncate(settings.lastIndexOf(']') + 1);
+        QVERIFY2(calls.at(0).startsWith("Update2 " + profile + " " + settings + ", 33, "),
+                 qPrintable(calls.at(0) + "\nexpected " + settings));
+        QVERIFY2(calls.at(1).startsWith("ActivateConnection") && calls.at(1).contains(profile + "]"), qPrintable(calls.at(1)));
+    }
+
+    void otherFailuresDoNotAskForAPassword_data() {
+        QTest::addColumn<QString>("keyManagement");
+        QTest::addColumn<uint>("reason");
+        QTest::newRow("out-of-range") << "wpa-psk" << 53u;
+        QTest::newRow("802.1x") << "wpa-eap" << 7u;
+    }
+
+    void otherFailuresDoNotAskForAPassword() {
+        QFETCH(QString, keyManagement);
+        QFETCH(uint, reason);
+        startService();
+        configure({{"security", QVariantMap {{"key-mgmt", keyManagement}}}});
+        WifiController wifi;
+        startForJoin(wifi);
+        QSignalSpy asked(&wifi, &WifiController::passwordRequested);
+        wifi.connectToNetwork("Home");
+        QTRY_COMPARE(wifi.infoMessage(), QString("Connecting to Home..."));
+        deviceState(120, reason);
+        QTRY_COMPARE(wifi.errorMessage(), QString("Couldn't join Home."));
+        QCOMPARE(wifi.infoMessage(), QString());
+        QCOMPARE(asked.count(), 0);
+    }
+
+    // A password typed for a network that another program saved in the meantime.
+    void enterpriseProfileGetsNoTypedPassword() {
+        startService();
+        WifiController wifi;
+        startForJoin(wifi);
+        configure({{"security", QVariantMap {{"key-mgmt", "wpa-eap"}}}});
+        wifi.connectToNetwork("Home", "a password");
+        QTRY_COMPARE(wifi.infoMessage(), QString("Connecting to Home..."));
+        QCOMPARE(joinCalls().size(), 1);
+        QVERIFY2(joinCalls().first().startsWith("ActivateConnection"), qPrintable(joinCalls().first()));
+    }
+
+    void onlyTheJoinItselfFails_data() {
+        QTest::addColumn<uint>("state");
+        QTest::addColumn<uint>("reason");
+        QTest::addColumn<bool>("ended");
+        QTest::newRow("joined") << 100u << 0u << true;
+        QTest::newRow("disconnected") << 30u << 39u << true;
+        QTest::newRow("wifi-off") << 20u << 0u << true;
+        QTest::newRow("previous-network-goes") << 30u << 60u << false;
+    }
+
+    void onlyTheJoinItselfFails() {
+        QFETCH(uint, state);
+        QFETCH(uint, reason);
+        QFETCH(bool, ended);
+        startService();
+        WifiController wifi;
+        startForJoin(wifi);
+        configure({{"delay", 200}});
+        QSignalSpy asked(&wifi, &WifiController::passwordRequested);
+        wifi.connectToNetwork("Home");
+        deviceState(120, 7); // Of an activation before this one.
+        QTRY_COMPARE(wifi.infoMessage(), QString("Connecting to Home..."));
+        QCOMPARE(wifi.errorMessage(), QString());
+        deviceState(state, reason);
+        QTRY_COMPARE(wifi.infoMessage().isEmpty(), ended);
+        deviceState(120, 7);
+        QTest::qWait(100);
+        QCOMPARE(wifi.errorMessage().isEmpty(), ended);
+        QCOMPARE(asked.count(), ended ? 0 : 1);
+    }
+
+    void goneProfileGetsNoNewPassword_data() {
+        QTest::addColumn<bool>("restarted");
+        QTest::newRow("removed") << false;
+        QTest::newRow("networkmanager-restarted") << true; // Its paths then stand for other profiles.
+    }
+
+    void goneProfileGetsNoNewPassword() {
+        QFETCH(bool, restarted);
+        startService();
+        WifiController wifi;
+        startForJoin(wifi);
+        wifi.connectToNetwork("Guest", "wrong password");
+        QTRY_COMPARE(wifi.infoMessage(), QString("Connecting to Guest..."));
+        deviceState(120, 7);
+        QTRY_VERIFY(!wifi.errorMessage().isEmpty());
+        if (restarted) {
+            m_helper.kill();
+            QVERIFY(m_helper.waitForFinished(2000));
+            QTRY_COMPARE(wifi.networks()->rowCount(), 0);
+            startService();
+            startForJoin(wifi);
+        } else {
+            control("RemoveConnection", {"/saved/new"});
+            QTest::qWait(50);
+        }
+        const auto before = joinCalls().size();
+        wifi.connectToNetwork("Guest", "right password");
+        QTRY_COMPARE(joinCalls().size(), before + 1);
+        QVERIFY2(joinCalls().last().startsWith("AddAndActivateConnection"), qPrintable(joinCalls().last()));
+    }
+
+    void joinEndsWithNetworkManager() {
+        startService();
+        WifiController wifi;
+        startForJoin(wifi);
+        wifi.connectToNetwork("Home");
+        QTRY_COMPARE(wifi.infoMessage(), QString("Connecting to Home..."));
+        m_helper.kill();
+        QTRY_COMPARE(wifi.infoMessage(), QString());
+        QCOMPARE(wifi.errorMessage(), QString());
+    }
+
+    void refusedPasswordIsReported() {
+        startService();
+        configure({{"updateError", "psk: property is invalid"}});
+        WifiController wifi;
+        startForJoin(wifi);
+        wifi.connectToNetwork("Home", "short");
+        QTRY_COMPARE(wifi.errorMessage(), QString("psk: property is invalid"));
+        QVERIFY(!wifi.busy());
+        QCOMPARE(joinCalls().size(), 1); // Not activated.
+    }
+
     void iwdUsesManagedObjectSnapshot() {
         startService(true);
         configure({{"delay", 180}});
@@ -418,6 +664,9 @@ int main(int argc, char **argv) {
     qDBusRegisterMetaType<ManagedObjects>();
     qDBusRegisterMetaType<std::pair<QDBusObjectPath, qint16>>();
     qDBusRegisterMetaType<OrderedNetworks>();
+    qDBusRegisterMetaType<QList<uint>>();
+    qDBusRegisterMetaType<Numbers>();
+    qDBusRegisterMetaType<Maps>();
     const auto args = app.arguments();
     if (args.contains("--fake-networkmanager") || args.contains("--fake-iwd")) {
         const bool iwd = args.contains("--fake-iwd");

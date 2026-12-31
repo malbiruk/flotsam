@@ -1562,6 +1562,12 @@ Item {
             if (!controlCenter.wifiEnabled)
                 controlCenter.clearWifiPrompt();
         }
+
+        // An open field stays: what is typed there is for another network.
+        function onPasswordRequested(ssid) {
+            if (controlCenter.wifiPanelOpen && controlCenter.wifiPendingPasswordSsid.length === 0)
+                controlCenter.wifiPendingPasswordSsid = ssid;
+        }
     }
 
     Connections {

@@ -7,6 +7,7 @@
 #include <QDBusInterface>
 #include <QDBusMetaType>
 #include <QDBusPendingCall>
+#include <QDBusPendingCallWatcher>
 #include <QDBusReply>
 #include <QDBusVariant>
 #include <QMap>
@@ -80,6 +81,15 @@ constexpr auto kRootPath = "/";
 
 constexpr uint kWifiDeviceType = 2;
 constexpr uint kAccessPointPrivacyFlag = 0x1;
+constexpr uint kDeviceStateDisconnected = 30;
+constexpr uint kDeviceStateActivated = 100;
+constexpr uint kDeviceStateFailed = 120;
+constexpr uint kDeviceReasonNoSecrets = 7;
+constexpr uint kDeviceReasonNewActivation = 60;
+constexpr uint kUpdateToDisk = 0x1;
+constexpr uint kUpdateBlockAutoconnect = 0x20;
+// The reply may wait for a password in a polkit dialog.
+constexpr int kJoinCallTimeoutMs = 5 * 60 * 1000;
 
 QDBusArgument &operator<<(QDBusArgument &argument, const ConnectionSettingsMap &settings) {
     argument.beginMap(QMetaType::fromType<QString>(), QMetaType::fromType<QVariantMap>());
@@ -913,27 +923,14 @@ void WifiController::connectToNetwork(const QString &ssid, const QString &passwo
         return;
     }
 
-    const QString accessPointPath = selectedNetwork->objectPath;
-    invalidateRefresh();
-    m_actionInProgress = true;
-    updateBusyState();
-
-    bool ok = false;
-    if (selectedNetwork->savedConnection) {
-        ok = activateSavedConnection(trimmedSsid, accessPointPath);
+    // The list may not have the failed join's profile yet, or another one with the same name.
+    const bool correctsPassword = !password.isEmpty() && m_join.ssid == trimmedSsid && !m_join.connectionPath.isEmpty();
+    if (correctsPassword || selectedNetwork->savedConnection) {
+        const QString connectionPath = correctsPassword ? m_join.connectionPath : m_savedConnectionsBySsid.value(trimmedSsid);
+        activateSavedConnection(trimmedSsid, connectionPath, selectedNetwork->objectPath, password);
     } else {
-        ok = addAndActivateConnection(trimmedSsid, accessPointPath, password, selectedNetwork->secure);
+        addAndActivateConnection(trimmedSsid, selectedNetwork->objectPath, password, selectedNetwork->secure);
     }
-
-    m_actionInProgress = false;
-    updateBusyState();
-
-    if (!ok)
-        return;
-
-    m_savedConnectionsDirty = true;
-    setInfoMessage(QStringLiteral("Connecting to %1...").arg(trimmedSsid));
-    refreshStateInternal();
 }
 
 void WifiController::clearMessages() {
@@ -946,6 +943,10 @@ void WifiController::handleNameOwnerChanged(const QString &name, const QString &
             || name == QLatin1String(kIwdService)
             || name == QLatin1String(kConnmanService)) {
         m_savedConnectionsDirty = true;
+        if (name == QLatin1String(kNetworkManagerService)) {
+            endJoin();
+            m_join = {};
+        }
         if (name == QLatin1String(kIwdService) && !oldOwner.isEmpty()) {
             setIwdAgentRegisteredState(false);
             m_iwdPendingPassphrases.clear();
@@ -1009,6 +1010,24 @@ void WifiController::handleDevicePropertiesChanged(const QString &interfaceName,
     m_networkRefreshTimer.start();
 }
 
+void WifiController::handleDeviceStateChanged(uint newState, uint, uint reason) {
+    // The network before it goes with NewActivation, which isn't an answer to this join.
+    const bool ended = newState == kDeviceStateActivated || newState == kDeviceStateFailed
+        || (newState <= kDeviceStateDisconnected && reason != kDeviceReasonNewActivation);
+    if (!m_joinRunning || !ended)
+        return;
+
+    endJoin();
+    if (newState != kDeviceStateFailed)
+        return;
+
+    const bool askAgain = reason == kDeviceReasonNoSecrets && m_join.personal;
+    setErrorMessage((askAgain ? QStringLiteral("Couldn't join %1. The password may be wrong.")
+                              : QStringLiteral("Couldn't join %1.")).arg(m_join.ssid));
+    if (askAgain)
+        emit passwordRequested(m_join.ssid);
+}
+
 void WifiController::handleAccessPointAdded(const QDBusObjectPath &) {
     invalidateRefresh();
     m_networkRefreshTimer.start();
@@ -1054,7 +1073,11 @@ void WifiController::handleNewConnection(const QDBusObjectPath &) {
     m_networkRefreshTimer.start();
 }
 
-void WifiController::handleConnectionRemoved(const QDBusObjectPath &) {
+void WifiController::handleConnectionRemoved(const QDBusObjectPath &connectionPath) {
+    if (connectionPath.path() == m_join.connectionPath) {
+        endJoin();
+        m_join = {};
+    }
     invalidateRefresh();
     m_savedConnectionsDirty = true;
     m_stateRefreshTimer.start();
@@ -1220,6 +1243,7 @@ void WifiController::applyRefreshSnapshot(const WifiRefreshSnapshot &snapshot) {
     setBackendName(snapshot.backendName);
     if (backendChanged || m_wifiDevicePath != snapshot.devicePath) {
         m_wifiDevicePath = snapshot.devicePath;
+        endJoin();
         reconnectDeviceSignals(m_wifiDevicePath);
     }
     setSupported(snapshot.supported);
@@ -1255,7 +1279,7 @@ void WifiController::applyRefreshSnapshot(const WifiRefreshSnapshot &snapshot) {
     }
     if (snapshot.networksValid)
         m_networks.setNetworks(snapshot.networks);
-    if (!snapshot.currentSsid.isEmpty() && m_infoMessage.startsWith(QStringLiteral("Connecting to ")))
+    if (!m_joinRunning && !snapshot.currentSsid.isEmpty() && m_infoMessage.startsWith(QStringLiteral("Connecting to ")))
         setInfoMessage({});
     updateStatusText();
 }
@@ -1287,6 +1311,14 @@ void WifiController::reconnectDeviceSignals(const QString &devicePath) {
             "PropertiesChanged",
             this,
             SLOT(handleDevicePropertiesChanged(QString,QVariantMap,QStringList))
+        );
+        QDBusConnection::systemBus().connect(
+            kNetworkManagerService,
+            devicePath,
+            kNetworkManagerDeviceInterface,
+            "StateChanged",
+            this,
+            SLOT(handleDeviceStateChanged(uint,uint,uint))
         );
         QDBusConnection::systemBus().connect(
             kNetworkManagerService,
@@ -1331,6 +1363,14 @@ void WifiController::disconnectDeviceSignals() {
             "PropertiesChanged",
             this,
             SLOT(handleDevicePropertiesChanged(QString,QVariantMap,QStringList))
+        );
+        QDBusConnection::systemBus().disconnect(
+            kNetworkManagerService,
+            m_connectedDeviceSignalPath,
+            kNetworkManagerDeviceInterface,
+            "StateChanged",
+            this,
+            SLOT(handleDeviceStateChanged(uint,uint,uint))
         );
         QDBusConnection::systemBus().disconnect(
             kNetworkManagerService,
@@ -1625,43 +1665,68 @@ QString WifiController::errorTextForReply(const QDBusMessage &reply, const QStri
     return fallback;
 }
 
-bool WifiController::activateSavedConnection(const QString &ssid, const QString &accessPointPath) {
-    const QString connectionPath = m_savedConnectionsBySsid.value(ssid);
+void WifiController::activateSavedConnection(const QString &ssid, const QString &connectionPath, const QString &accessPointPath, const QString &password) {
     if (!isValidPath(connectionPath)) {
         setErrorMessage(QStringLiteral("Saved Wi-Fi connection details are unavailable."));
-        return false;
+        return;
     }
 
-    const QString specificObjectPath = isValidPath(accessPointPath) ? accessPointPath : QString::fromLatin1(kRootPath);
-    const QDBusMessage reply = callMethod(
-        kNetworkManagerService,
-        kNetworkManagerPath,
-        kNetworkManagerInterface,
-        QStringLiteral("ActivateConnection"),
-        {
-            QVariant::fromValue(QDBusObjectPath(connectionPath)),
-            QVariant::fromValue(QDBusObjectPath(m_wifiDevicePath)),
-            QVariant::fromValue(QDBusObjectPath(specificObjectPath))
+    startJoin({ssid, connectionPath});
+
+    const auto activate = [this, connectionPath, accessPointPath]() {
+        const QString specificObjectPath = isValidPath(accessPointPath) ? accessPointPath : QString::fromLatin1(kRootPath);
+        callForJoin(
+            kNetworkManagerPath,
+            kNetworkManagerInterface,
+            QStringLiteral("ActivateConnection"),
+            {
+                QVariant::fromValue(QDBusObjectPath(connectionPath)),
+                QVariant::fromValue(QDBusObjectPath(m_wifiDevicePath)),
+                QVariant::fromValue(QDBusObjectPath(specificObjectPath))
+            },
+            [this](const QDBusMessage &) { joinActivated(); }
+        );
+    };
+
+    callForJoin(
+        connectionPath,
+        kNetworkManagerSettingsConnectionInterface,
+        QStringLiteral("GetSettings"),
+        {},
+        [this, connectionPath, password, activate](const QDBusMessage &reply) {
+            ConnectionSettingsMap settings = connectionSettingsFromVariant(reply.arguments().value(0));
+            QVariantMap securitySection = settings.value(QStringLiteral("802-11-wireless-security"));
+            const QString keyManagement = securitySection.value(QStringLiteral("key-mgmt")).toString();
+            m_join.personal = keyManagement == QLatin1String("wpa-psk") || keyManagement == QLatin1String("sae");
+            if (password.isEmpty() || !m_join.personal) {
+                activate();
+                return;
+            }
+
+            securitySection.insert(QStringLiteral("psk"), password);
+            // Other flags leave the password to an agent, and NetworkManager would drop it.
+            securitySection.insert(QStringLiteral("psk-flags"), 0u);
+            settings.insert(QStringLiteral("802-11-wireless-security"), securitySection);
+            callForJoin(
+                connectionPath,
+                kNetworkManagerSettingsConnectionInterface,
+                QStringLiteral("Update2"),
+                {QVariant::fromValue(settings), kUpdateToDisk | kUpdateBlockAutoconnect, QVariantMap {}},
+                [activate](const QDBusMessage &) { activate(); }
+            );
         }
     );
-
-    if (reply.type() == QDBusMessage::ErrorMessage) {
-        setErrorMessage(errorTextForReply(reply, QStringLiteral("Unable to activate the saved Wi-Fi connection.")));
-        return false;
-    }
-
-    return true;
 }
 
-bool WifiController::addAndActivateConnection(const QString &ssid, const QString &accessPointPath, const QString &password, bool secure) {
+void WifiController::addAndActivateConnection(const QString &ssid, const QString &accessPointPath, const QString &password, bool secure) {
     if (!isValidPath(accessPointPath)) {
         setErrorMessage(QStringLiteral("Selected network is no longer available."));
-        return false;
+        return;
     }
 
     if (secure && password.trimmed().isEmpty()) {
         setErrorMessage(QStringLiteral("Enter a password first."));
-        return false;
+        return;
     }
 
     ConnectionSettingsMap settings;
@@ -1670,7 +1735,6 @@ bool WifiController::addAndActivateConnection(const QString &ssid, const QString
     connectionSection.insert(QStringLiteral("id"), ssid);
     connectionSection.insert(QStringLiteral("type"), QStringLiteral("802-11-wireless"));
     connectionSection.insert(QStringLiteral("uuid"), QUuid::createUuid().toString(QUuid::WithoutBraces));
-    connectionSection.insert(QStringLiteral("autoconnect"), false);
     settings.insert(QStringLiteral("connection"), connectionSection);
 
     QVariantMap wirelessSection;
@@ -1693,8 +1757,8 @@ bool WifiController::addAndActivateConnection(const QString &ssid, const QString
         settings.insert(QStringLiteral("802-11-wireless-security"), securitySection);
     }
 
-    const QDBusMessage reply = callMethod(
-        kNetworkManagerService,
+    startJoin({ssid, QString(), secure});
+    callForJoin(
         kNetworkManagerPath,
         kNetworkManagerInterface,
         QStringLiteral("AddAndActivateConnection"),
@@ -1702,15 +1766,58 @@ bool WifiController::addAndActivateConnection(const QString &ssid, const QString
             QVariant::fromValue(settings),
             QVariant::fromValue(QDBusObjectPath(m_wifiDevicePath)),
             QVariant::fromValue(QDBusObjectPath(accessPointPath))
+        },
+        [this](const QDBusMessage &reply) {
+            m_join.connectionPath = objectPathFromVariant(reply.arguments().value(0));
+            joinActivated();
         }
     );
+}
 
-    if (reply.type() == QDBusMessage::ErrorMessage) {
-        setErrorMessage(errorTextForReply(reply, QStringLiteral("Unable to connect to the selected Wi-Fi network.")));
-        return false;
-    }
+void WifiController::startJoin(const Join &join) {
+    endJoin();
+    m_join = join;
+    m_actionInProgress = true;
+    updateBusyState();
+}
 
-    return true;
+// One call at a time. Its error ends the join.
+void WifiController::callForJoin(const QString &path, const QString &interfaceName, const QString &methodName, const QList<QVariant> &arguments,
+                                 const std::function<void(const QDBusMessage &)> &callback) {
+    QDBusMessage message = QDBusMessage::createMethodCall(kNetworkManagerService, path, interfaceName, methodName);
+    message.setArguments(arguments);
+    Q_ASSERT(!m_joinCall);
+    m_joinCall = new QDBusPendingCallWatcher(QDBusConnection::systemBus().asyncCall(message, kJoinCallTimeoutMs), this);
+    connect(m_joinCall, &QDBusPendingCallWatcher::finished, this, [this, callback](QDBusPendingCallWatcher *call) {
+        call->deleteLater();
+        m_joinCall = nullptr;
+        const QDBusMessage reply = call->reply();
+        if (reply.type() == QDBusMessage::ErrorMessage) {
+            endJoin();
+            setErrorMessage(errorTextForReply(reply, QStringLiteral("Unable to connect to the selected Wi-Fi network.")));
+            return;
+        }
+        callback(reply);
+    });
+}
+
+void WifiController::joinActivated() {
+    m_joinRunning = true;
+    m_actionInProgress = false;
+    updateBusyState();
+    m_savedConnectionsDirty = true;
+    setInfoMessage(QStringLiteral("Connecting to %1...").arg(m_join.ssid));
+    refreshStateInternal();
+}
+
+void WifiController::endJoin() {
+    delete m_joinCall;
+    m_joinCall = nullptr;
+    m_joinRunning = false;
+    m_actionInProgress = false;
+    updateBusyState();
+    if (m_infoMessage.startsWith(QStringLiteral("Connecting to ")))
+        setInfoMessage({});
 }
 
 #include "WifiController.moc"

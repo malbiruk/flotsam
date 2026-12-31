@@ -16,4 +16,6 @@ panel, flotsam unpacks pictures into `~/.cache/flotsam`, and removes those witho
 codes copied from a notification. The history can be turned off in the settings. What is there then stays until the clipboard panel clears it. If the compositor's autostart also runs
 `wl-paste --watch cliphist store`, that one goes on, and with `wl-clipboard` older than 2.3 it keeps marked copies too.
 
+A Wi-Fi password typed in flotsam is kept by NetworkManager or iwd, in a file that only root can read.
+
 Recordings are in `~/Videos/ScreenRecordings`, calendar notes in `~/.config/flotsam`.

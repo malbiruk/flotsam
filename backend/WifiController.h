@@ -12,9 +12,11 @@
 #include <QVariant>
 #include <QVariantMap>
 #include <atomic>
+#include <functional>
 #include <memory>
 
 class IwdAgent;
+class QDBusPendingCallWatcher;
 struct WifiRefreshSnapshot;
 
 #include <QObject>
@@ -86,11 +88,13 @@ signals:
     void infoMessageChanged();
     void errorMessageChanged();
     void unsupportedReasonChanged();
+    void passwordRequested(const QString &ssid);
 
 private slots:
     void handleNameOwnerChanged(const QString &name, const QString &oldOwner, const QString &newOwner);
     void handleManagerPropertiesChanged(const QString &interfaceName, const QVariantMap &changedProperties, const QStringList &invalidatedProperties);
     void handleDevicePropertiesChanged(const QString &interfaceName, const QVariantMap &changedProperties, const QStringList &invalidatedProperties);
+    void handleDeviceStateChanged(uint newState, uint oldState, uint reason);
     void handleAccessPointAdded(const QDBusObjectPath &accessPointPath);
     void handleAccessPointRemoved(const QDBusObjectPath &accessPointPath);
     void handleDeviceAdded(const QDBusObjectPath &devicePath);
@@ -102,6 +106,13 @@ private slots:
 
 private:
     friend class IwdAgent;
+
+    // A join with NetworkManager. It stays after its end: a new password goes to the profile of the failed one.
+    struct Join {
+        QString ssid;
+        QString connectionPath;
+        bool personal = false; // WPA with one password for everyone
+    };
 
     void detectBackend();
     void connectBackendSignals();
@@ -139,8 +150,13 @@ private:
     void updateStatusText();
 
     QString errorTextForReply(const QDBusMessage &reply, const QString &fallback) const;
-    bool activateSavedConnection(const QString &ssid, const QString &accessPointPath);
-    bool addAndActivateConnection(const QString &ssid, const QString &accessPointPath, const QString &password, bool secure);
+    void activateSavedConnection(const QString &ssid, const QString &connectionPath, const QString &accessPointPath, const QString &password);
+    void addAndActivateConnection(const QString &ssid, const QString &accessPointPath, const QString &password, bool secure);
+    void startJoin(const Join &join);
+    void callForJoin(const QString &path, const QString &interfaceName, const QString &methodName, const QList<QVariant> &arguments,
+                     const std::function<void(const QDBusMessage &)> &callback);
+    void joinActivated();
+    void endJoin();
 
     WifiNetworkModel m_networks;
     QHash<QString, QString> m_savedConnectionsBySsid;
@@ -159,6 +175,9 @@ private:
     bool m_busy = false;
     bool m_scanning = false;
     bool m_actionInProgress = false;
+    Join m_join;
+    QDBusPendingCallWatcher *m_joinCall = nullptr;
+    bool m_joinRunning = false; // from the reply to its activation until the device's answer
     bool m_savedConnectionsDirty = true;
     bool m_managerSignalsConnected = false;
     bool m_iwdSignalsConnected = false;
