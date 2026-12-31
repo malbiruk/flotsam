@@ -21,6 +21,8 @@ Item {
     property int urgency: 1
     property string iconText: ""
     property bool expanded: false
+    // The widest the popup may be on its screen.
+    property real availableWidth: expandedMaximumWidth
     property var configSource: null
     readonly property var activeConfig: configSource || userConfig
     property string iconFontFamily: ShellFonts.iconFamily
@@ -42,9 +44,15 @@ Item {
             root.closeRequested();
             event.accepted = true;
         } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
-            if (root.effectiveActions.length > 0) {
-                root.actionTriggered(root.effectiveActions[0].id);
+            if (root.hasEffectiveActions) {
                 event.accepted = true;
+                // Enter held down opens the popup, and must not run an action there.
+                if (event.isAutoRepeat)
+                    return;
+                if (root.expanded || root.actionsFit)
+                    root.actionTriggered(root.effectiveActions[0].id);
+                else
+                    root.expansionToggleRequested();
             }
         }
     }
@@ -178,126 +186,9 @@ Item {
     readonly property bool hasActions: filteredActions.length > 0
     readonly property var effectiveActions: filteredActions
     readonly property bool hasEffectiveActions: effectiveActions.length > 0
-
-    // The "default" action is always offered as an explicit Open pill (a body click only closes
-    // the popup).
-    readonly property var openAction: {
-        const action = NotificationText.openAction(filteredActions);
-        return action ? { id: "default", text: NotificationText.openActionLabel(action), rawText: action.text || "" } : null;
-    }
-
-    function shortenActionText(rawText, isPositiveHint) {
-        const clean = NotificationText.cleanActionText(rawText);
-        const lower = clean.toLowerCase();
-
-        // 1. Permission / Allow
-        if (lower.startsWith("yes") || lower.startsWith("allow") || lower.startsWith("approve") || lower.startsWith("proceed") || lower.startsWith("run") || lower.startsWith("grant") || lower.startsWith("accept") || lower.startsWith("confirm")) {
-            return "Allow";
-        }
-        // 2. Deny / Cancel
-        if (lower.startsWith("no") || lower.startsWith("deny") || lower.startsWith("reject") || lower.startsWith("cancel") || lower.startsWith("abort") || lower.startsWith("block") || lower.startsWith("decline")) {
-            return "Deny";
-        }
-        // 3. Explicit Focus / Default / Activate / Generic
-        if (lower === "default" || lower === "" || lower === "activate" || lower === "focus" || lower.startsWith("focus") || lower.startsWith("open & focus") || lower === "action" || lower === "click") {
-            return "Focus";
-        }
-        // 4. Positive / Negative Hint
-        if (isPositiveHint === true) return "Allow";
-        if (isPositiveHint === false) return "Deny";
-
-        // 5. Common action verbs
-        if (lower.startsWith("reply")) return "Reply";
-        if (lower.startsWith("join")) return "Join";
-        if (lower.startsWith("snooze")) return "Snooze";
-        if (lower.startsWith("view") || lower.startsWith("open") || lower.startsWith("show")) return "View";
-        if (lower.startsWith("call")) return "Call";
-        if (lower.startsWith("play")) return "Play";
-        if (lower.startsWith("pause")) return "Pause";
-        if (lower.startsWith("mute")) return "Mute";
-        if (lower.startsWith("copy")) return "Copy";
-
-        // 6. Clean concise labels (<= 12 chars)
-        if (clean.length > 0 && clean.length <= 12 && lower !== "default") {
-            return clean;
-        }
-
-        // 7. Unknown category fallback -> "Focus"
-        return "Focus";
-    }
-
-    readonly property var compactActions: {
-        const otherActions = effectiveActions.filter(a => a.id !== "default");
-        const picked = pickCompactActions(otherActions);
-        return openAction ? [openAction].concat(picked) : picked;
-    }
-
-    function pickCompactActions(effectiveActions) {
-        if (effectiveActions.length === 0) return [];
-
-        if (effectiveActions.length <= 2) {
-            const list = [];
-            for (let i = 0; i < effectiveActions.length; i++) {
-                const a = effectiveActions[i];
-                const raw = a.text || a.id || "";
-                list.push({
-                    id: a.id,
-                    text: shortenActionText(raw),
-                    rawText: raw
-                });
-            }
-            return list;
-        }
-
-        // More than 2 actions (e.g. Antigravity CLI with 4 permission choices)
-        let posAction = null;
-        let negAction = null;
-
-        for (let i = 0; i < effectiveActions.length; i++) {
-            const act = effectiveActions[i];
-            const t = NotificationText.cleanActionText(act.text || act.id || "").toLowerCase();
-            if (!posAction && (t.startsWith("yes") || t.startsWith("allow") || t.startsWith("approve") || t.startsWith("run") || t.startsWith("proceed") || t.includes("allow"))) {
-                posAction = act;
-            }
-            if (!negAction && (t.startsWith("no") || t.startsWith("deny") || t.startsWith("cancel") || t.startsWith("reject") || t.startsWith("abort") || t.includes("cancel") || t.includes("deny"))) {
-                negAction = act;
-            }
-        }
-
-        const res = [];
-        if (posAction) {
-            res.push({
-                id: posAction.id,
-                text: shortenActionText(posAction.text || posAction.id, true),
-                rawText: posAction.text || posAction.id
-            });
-        }
-        if (negAction) {
-            res.push({
-                id: negAction.id,
-                text: shortenActionText(negAction.text || negAction.id, false),
-                rawText: negAction.text || negAction.id
-            });
-        }
-        if (res.length > 0) return res;
-
-        // Fallback: take first 2 actions
-        const fallback = [];
-        const limit = Math.min(2, effectiveActions.length);
-        for (let i = 0; i < limit; i++) {
-            const a = effectiveActions[i];
-            const raw = a.text || a.id || "";
-            fallback.push({
-                id: a.id,
-                text: shortenActionText(raw),
-                rawText: raw
-            });
-        }
-        return fallback;
-    }
-
-    readonly property bool hasCompactActions: compactActions.length > 0
-    readonly property bool hasInlineActions: hasOtp || hasCompactActions
+    readonly property var actionLabels: effectiveActions.map(action => NotificationText.actionLabel(action))
+    readonly property string choicesLabel: effectiveActions.length === 1 ? "1 choice" : effectiveActions.length + " choices"
+    readonly property bool hasInlineActions: hasOtp || hasEffectiveActions
 
     // --- Content Texts & Sizing Probes ---
     readonly property string displayTitle: summary !== "" ? summary : (appName !== "" ? appName : "Notification")
@@ -325,29 +216,41 @@ Item {
 
     readonly property bool hasOverflowContent: true
 
+    // The collapsed row without its text and buttons: icon, chevron, the gaps and the padding.
+    readonly property real compactChromeWidth: 36 + 18 + 3 * 11 + horizontalPadding * 2
+    readonly property real compactMinimumTextWidth: 140
+
+    function buttonWidth(label) {
+        buttonMetrics.font; // a binding on advanceWidth() alone doesn't follow the font
+        return Math.min(Math.ceil(buttonMetrics.advanceWidth(label)), 150) + 18;
+    }
+
+    // As wide as the wider of its two texts, so nothing moves when it says "Copied!".
+    readonly property real codeButtonWidth: 19 + Math.max(buttonWidth("Copy " + extractedOtp), buttonWidth("Copied!"))
+
+    function buttonRowWidth(labels) {
+        const widths = labels.map(label => buttonWidth(label));
+        if (hasOtp)
+            widths.push(codeButtonWidth);
+        return widths.reduce((sum, width) => sum + width, 6 * Math.max(0, widths.length - 1));
+    }
+
+    // Either all of the app's buttons show or none: one alone would look like the only choice.
+    readonly property bool actionsFit: !hasEffectiveActions
+        || compactChromeWidth + compactMinimumTextWidth + buttonRowWidth(actionLabels) <= Math.min(compactMaximumWidth, availableWidth)
+
     readonly property real compactPreferredWidth: {
-        let textW = Math.max(contentMetrics.advanceWidth, titleMetrics.advanceWidth);
-        let extraW = 38 + horizontalPadding * 2 + 12 + 29; // icon slot + padding + spacing + expand chevron
-        if (hasOtp) {
-            extraW += 120; // OTP pill button
-        } else if (hasCompactActions) {
-            for (let i = 0; i < compactActions.length; i++) {
-                const a = compactActions[i];
-                if (a.text === "Focus" || a.id === "focus") {
-                    extraW += 36;
-                } else {
-                    extraW += 82;
-                }
-            }
-        }
-        return Math.max(minimumWidth, Math.min(compactMaximumWidth, textW + extraW));
+        const textW = Math.ceil(Math.max(contentMetrics.advanceWidth, titleMetrics.advanceWidth));
+        const buttonsW = buttonRowWidth(actionsFit ? actionLabels : [choicesLabel]);
+        return Math.max(minimumWidth, Math.min(compactMaximumWidth, textW + compactChromeWidth + buttonsW));
     }
 
     readonly property real compactPreferredHeight: (hasInlineActions || displayBody !== "") ? 64 : 56
     readonly property real expandedPreferredWidth: expandedMaximumWidth
+    readonly property real expandedContentWidth: Math.min(expandedMaximumWidth, availableWidth) - horizontalPadding * 2
     readonly property real expandedPreferredHeight: Math.max(
         130,
-        Math.min(420, expandedColumn.implicitHeight + (hasEffectiveActions ? 48 : 0) + 48 + expandedVerticalPadding * 2)
+        Math.min(420, expandedColumn.implicitHeight + (hasEffectiveActions ? expandedActionBar.implicitHeight + 18 : 0) + 48 + expandedVerticalPadding * 2)
     )
 
     readonly property real preferredWidth: expanded ? expandedPreferredWidth : compactPreferredWidth
@@ -380,6 +283,13 @@ Item {
         font.weight: Font.Bold
         font.letterSpacing: -0.1
         text: displayTitle
+    }
+
+    FontMetrics {
+        id: buttonMetrics
+        font.family: textFontFamily
+        font.pixelSize: 11
+        font.weight: Font.DemiBold
     }
 
     Text {
@@ -607,7 +517,7 @@ Item {
                         id: otpCopyBtn
                         visible: root.hasOtp
                         height: 28
-                        width: otpBtnLayout.implicitWidth + 18
+                        width: root.codeButtonWidth
                         radius: 14
                         color: root.otpCopied
                             ? StyleTokens.withAlpha(StyleTokens.success, 0.25)
@@ -626,6 +536,8 @@ Item {
 
                             Text {
                                 textFormat: Text.PlainText
+                                width: 14
+                                horizontalAlignment: Text.AlignHCenter
                                 text: root.otpCopied ? "✓" : "📋"
                                 font.pixelSize: 11
                                 font.family: root.textFontFamily
@@ -638,7 +550,7 @@ Item {
                                 text: root.otpCopied ? "Copied!" : ("Copy " + root.extractedOtp)
                                 font.pixelSize: 11
                                 font.family: root.textFontFamily
-                                font.weight: Font.Bold
+                                font.weight: Font.DemiBold
                                 color: root.otpCopied ? StyleTokens.success : StyleTokens.textPrimaryBright
                                 anchors.verticalCenter: parent.verticalCenter
                             }
@@ -655,100 +567,21 @@ Item {
                         }
                     }
 
-                    // Compact Action Buttons (Allow / Deny or Circular Focus Icon Button)
                     Repeater {
-                        model: (!root.hasOtp && root.hasCompactActions) ? root.compactActions : []
-                        delegate: Rectangle {
-                            id: inlineBtn
-                            readonly property string btnText: modelData.text || modelData.id
-                            readonly property bool isOpenAction: modelData.id === "default"
-                            readonly property bool isFocusAction: !isOpenAction && (btnText === "Focus" || modelData.id === "focus")
-                            readonly property bool isAccented: isOpenAction || isFocusAction
-                            readonly property bool isPositive: {
-                                if (isOpenAction) return false;
-                                const t = (modelData.rawText || btnText).toLowerCase();
-                                return btnText === "Allow" || t.includes("allow") || t.includes("approve") || t.includes("yes") || t.includes("proceed") || t.includes("run");
-                            }
-                            readonly property bool isNegative: {
-                                if (isOpenAction) return false;
-                                const t = (modelData.rawText || btnText).toLowerCase();
-                                return btnText === "Deny" || t.includes("deny") || t.includes("reject") || t.includes("no") || t.includes("cancel") || t.includes("abort");
-                            }
-
-                            height: 28
-                            width: isFocusAction ? 28 : (inlineLabel.implicitWidth + 18)
-                            radius: 14
-
-                            color: inlineMouse.pressed
-                                ? StyleTokens.accentPressed
-                                : (inlineMouse.containsMouse
-                                    ? (isAccented ? StyleTokens.withAlpha(StyleTokens.accent, 0.32)
-                                        : (isPositive ? StyleTokens.withAlpha(StyleTokens.success, 0.30)
-                                        : (isNegative ? StyleTokens.withAlpha(StyleTokens.danger, 0.28)
-                                        : StyleTokens.cardFillHover)))
-                                    : (isAccented ? StyleTokens.withAlpha(StyleTokens.accent, 0.18)
-                                        : (isPositive ? StyleTokens.withAlpha(StyleTokens.success, 0.18)
-                                        : (isNegative ? StyleTokens.withAlpha(StyleTokens.danger, 0.14)
-                                        : StyleTokens.cardFillActive))))
-
-                            border.color: isAccented
-                                ? (inlineMouse.containsMouse ? StyleTokens.accent : StyleTokens.withAlpha(StyleTokens.accent, 0.55))
-                                : (isPositive
-                                    ? StyleTokens.withAlpha(StyleTokens.success, 0.55)
-                                    : (isNegative ? StyleTokens.withAlpha(StyleTokens.danger, 0.5) : StyleTokens.withAlpha(StyleTokens.textMuted, 0.35)))
-                            border.width: 1
-
-                            // Circular Focus Icon (↗)
-                            Text {
-                                textFormat: Text.PlainText
-                                anchors.centerIn: parent
-                                visible: inlineBtn.isFocusAction
-                                text: "↗"
-                                font.pixelSize: 14
-                                font.family: root.textFontFamily
-                                font.weight: Font.Bold
-                                color: inlineMouse.containsMouse ? StyleTokens.accent : StyleTokens.textPrimaryBright
-                                scale: inlineMouse.pressed ? 0.90 : (inlineMouse.containsMouse ? 1.12 : 1.0)
-                                Behavior on scale { NumberAnimation { duration: 70 } }
-                            }
-
-                            // Action Pill Label (Allow, Deny, etc.)
-                            Row {
-                                id: inlineLabel
-                                anchors.centerIn: parent
-                                visible: !inlineBtn.isFocusAction
-                                spacing: 4
-
-                                Text {
-                                    textFormat: Text.PlainText
-                                    visible: inlineBtn.isPositive || inlineBtn.isNegative
-                                    text: inlineBtn.isPositive ? "✓" : "✕"
-                                    font.pixelSize: 10
-                                    font.family: root.textFontFamily
-                                    font.weight: Font.Bold
-                                    color: inlineBtn.isPositive ? StyleTokens.success : (inlineBtn.isNegative ? StyleTokens.danger : StyleTokens.textPrimaryBright)
-                                    anchors.verticalCenter: parent.verticalCenter
-                                }
-
-                                Text {
-                                    textFormat: Text.PlainText
-                                    text: inlineBtn.btnText
-                                    color: StyleTokens.textPrimaryBright
-                                    font.pixelSize: 11
-                                    font.family: root.textFontFamily
-                                    font.weight: Font.DemiBold
-                                    anchors.verticalCenter: parent.verticalCenter
-                                }
-                            }
-
-                            MouseArea {
-                                id: inlineMouse
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: root.actionTriggered(modelData.id)
-                            }
+                        model: root.actionsFit ? root.effectiveActions : []
+                        delegate: NotificationActionButton {
+                            label: NotificationText.actionLabel(modelData)
+                            accented: modelData.id === "default"
+                            textFontFamily: root.textFontFamily
+                            onClicked: root.actionTriggered(modelData.id)
                         }
+                    }
+
+                    NotificationActionButton {
+                        visible: !root.actionsFit
+                        label: root.choicesLabel
+                        textFontFamily: root.textFontFamily
+                        onClicked: root.expansionToggleRequested()
                     }
                 }
             }
@@ -1095,124 +928,30 @@ Item {
 
             // --- Bottom Action Bar ---
             Flow {
+                id: expandedActionBar
                 Layout.fillWidth: true
+                // The open popup's own width, so the rows don't change while it opens.
+                Layout.minimumWidth: root.expandedContentWidth
                 spacing: 8
                 visible: root.hasEffectiveActions
 
                 Repeater {
                     model: root.effectiveActions
-                    delegate: Rectangle {
-                        id: expandedActionBtn
+                    delegate: NotificationActionButton {
                         height: 30
-                        width: expandedActionLabel.implicitWidth + 24
-                        radius: 15
-
-                        readonly property bool isOpenAction: modelData.id === "default"
-                        readonly property string btnText: isOpenAction
-                            ? NotificationText.openActionLabel(modelData)
-                            : root.shortenActionText(modelData.text || modelData.id)
-                        readonly property bool isFocusAction: !isOpenAction && (btnText === "Focus" || modelData.id === "focus")
-                        readonly property bool isAccented: isOpenAction || isFocusAction
-                        readonly property bool isPositive: {
-                            if (isOpenAction) return false;
-                            const t = (modelData.rawText || modelData.text || btnText).toLowerCase();
-                            return btnText === "Allow" || t.includes("allow") || t.includes("approve") || t.includes("yes") || t.includes("proceed") || t.includes("run");
-                        }
-                        readonly property bool isNegative: {
-                            if (isOpenAction) return false;
-                            const t = (modelData.rawText || modelData.text || btnText).toLowerCase();
-                            return btnText === "Deny" || t.includes("deny") || t.includes("reject") || t.includes("no") || t.includes("cancel") || t.includes("abort");
-                        }
-
-                        color: expandedActionMouse.pressed
-                            ? StyleTokens.accentPressed
-                            : (expandedActionMouse.containsMouse
-                                ? (isPositive ? StyleTokens.withAlpha(StyleTokens.success, 0.35)
-                                    : (isAccented ? StyleTokens.withAlpha(StyleTokens.accent, 0.35)
-                                    : (isNegative ? StyleTokens.withAlpha(StyleTokens.danger, 0.30)
-                                    : StyleTokens.cardFillHover)))
-                                : (isPositive ? StyleTokens.withAlpha(StyleTokens.success, 0.22)
-                                    : (isAccented ? StyleTokens.withAlpha(StyleTokens.accent, 0.22)
-                                    : (isNegative ? StyleTokens.withAlpha(StyleTokens.danger, 0.16)
-                                    : StyleTokens.cardFillActive))))
-
-                        border.color: isPositive
-                            ? StyleTokens.withAlpha(StyleTokens.success, 0.6)
-                            : (isAccented
-                                ? StyleTokens.withAlpha(StyleTokens.accent, 0.6)
-                                : (isNegative ? StyleTokens.withAlpha(StyleTokens.danger, 0.55) : StyleTokens.withAlpha(StyleTokens.textMuted, 0.3)))
-                        border.width: 1
-
-                        Row {
-                            id: expandedActionLabel
-                            anchors.centerIn: parent
-                            spacing: 5
-
-                            Text {
-                                textFormat: Text.PlainText
-                                visible: expandedActionBtn.isPositive || expandedActionBtn.isNegative || expandedActionBtn.isAccented
-                                text: expandedActionBtn.isAccented ? "↗" : (expandedActionBtn.isPositive ? "✓" : "✕")
-                                font.pixelSize: expandedActionBtn.isAccented ? 13 : 11
-                                font.family: root.textFontFamily
-                                font.weight: Font.Bold
-                                color: expandedActionBtn.isPositive
-                                    ? StyleTokens.success
-                                    : (expandedActionBtn.isAccented ? StyleTokens.accent : (expandedActionBtn.isNegative ? StyleTokens.danger : StyleTokens.textPrimaryBright))
-                                anchors.verticalCenter: parent.verticalCenter
-                            }
-
-                            Text {
-                                textFormat: Text.PlainText
-                                text: expandedActionBtn.isFocusAction ? "Focus Window" : expandedActionBtn.btnText
-                                color: expandedActionBtn.isPositive
-                                    ? StyleTokens.success
-                                    : (expandedActionBtn.isAccented ? StyleTokens.accent : (expandedActionBtn.isNegative ? StyleTokens.danger : StyleTokens.textPrimaryBright))
-                                font.pixelSize: 11
-                                font.family: root.textFontFamily
-                                font.weight: Font.Bold
-                                anchors.verticalCenter: parent.verticalCenter
-                            }
-                        }
-
-                        MouseArea {
-                            id: expandedActionMouse
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: root.actionTriggered(modelData.id)
-                        }
+                        label: NotificationText.actionLabel(modelData)
+                        accented: modelData.id === "default"
+                        maximumLabelWidth: expandedActionBar.width - 18
+                        textFontFamily: root.textFontFamily
+                        onClicked: root.actionTriggered(modelData.id)
                     }
                 }
 
-                // Dismiss / Close Button in Action Bar
-                Rectangle {
+                NotificationActionButton {
                     height: 30
-                    width: dismissLabel.implicitWidth + 20
-                    radius: 15
-                    color: dismissMouse.pressed
-                        ? StyleTokens.accentPressed
-                        : (dismissMouse.containsMouse ? StyleTokens.cardFillHover : StyleTokens.cardFillActive)
-                    border.color: StyleTokens.withAlpha(StyleTokens.textMuted, 0.3)
-                    border.width: 1
-
-                    Text {
-                        textFormat: Text.PlainText
-                        id: dismissLabel
-                        anchors.centerIn: parent
-                        text: "Dismiss"
-                        color: dismissMouse.containsMouse ? StyleTokens.textPrimaryBright : StyleTokens.textSecondary
-                        font.pixelSize: 11
-                        font.family: root.textFontFamily
-                        font.weight: Font.DemiBold
-                    }
-
-                    MouseArea {
-                        id: dismissMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: root.dismissRequested()
-                    }
+                    label: "Dismiss"
+                    textFontFamily: root.textFontFamily
+                    onClicked: root.dismissRequested()
                 }
             }
         }

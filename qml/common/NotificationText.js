@@ -199,14 +199,10 @@ function openAction(actions) {
     return null;
 }
 
-function cleanActionText(rawText) {
-    if (!rawText) return "";
-    return rawText.replace(/^[0-9]+[\.\)\s\-]+/, "").trim();
-}
-
-function openActionLabel(action) {
-    const label = cleanActionText(action.text || "");
-    if (label === "" || label.toLowerCase() === "default" || label.length > 12)
+// What an action's button says: the app's own label on one line.
+function actionLabel(action) {
+    const label = collapseWhitespace(text(action.text), false);
+    if (action.id === "default" && (label === "" || label.toLowerCase() === "default"))
         return "Open";
-    return label;
+    return label !== "" ? label : text(action.id);
 }

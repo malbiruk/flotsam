@@ -414,6 +414,17 @@ if(BUILD_TESTING)
     add_test(NAME notification_list COMMAND notification_list_tests)
     set_tests_properties(notification_list PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
 
+    # The notification popup's buttons, with Quickshell's modules from tests/qml-stubs.
+    add_executable(notification_popup_tests tests/notification_popup_tests.cpp)
+    target_link_libraries(notification_popup_tests PRIVATE Qt6::Gui Qt6::Qml Qt6::Quick Qt6::Test)
+    target_compile_definitions(notification_popup_tests PRIVATE
+        SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
+        BUILD_DIR="${CMAKE_CURRENT_BINARY_DIR}"
+    )
+    add_dependencies(notification_popup_tests IslandBackendplugin)
+    add_test(NAME notification_popup COMMAND notification_popup_tests)
+    set_tests_properties(notification_popup PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
+
     # The resting island's bell, with Quickshell's modules from tests/qml-stubs.
     add_executable(resting_island_tests tests/resting_island_tests.cpp)
     target_link_libraries(resting_island_tests PRIVATE Qt6::Gui Qt6::Qml Qt6::Quick Qt6::Test)

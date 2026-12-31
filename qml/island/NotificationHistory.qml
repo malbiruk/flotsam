@@ -439,7 +439,7 @@ Item {
                     onClicked: if (!root.justInserted()) root.notificationDismissRequested(model.id)
                 }
 
-                Rectangle {
+                NotificationActionButton {
                     id: openButton
                     objectName: "openButton"
 
@@ -449,34 +449,10 @@ Item {
                     anchors.rightMargin: 12
                     anchors.verticalCenter: parent.verticalCenter
                     height: 22
-                    width: openLabel.implicitWidth + 18
-                    radius: height / 2
-                    color: openMouse.pressed
-                        ? StyleTokens.accentPressed
-                        : StyleTokens.withAlpha(StyleTokens.accent, openMouse.containsMouse ? 0.32 : 0.18)
-                    border.color: openMouse.containsMouse ? StyleTokens.accent : StyleTokens.withAlpha(StyleTokens.accent, 0.55)
-                    border.width: 1
-
-                    Text {
-                        id: openLabel
-                        anchors.centerIn: parent
-                        text: delegateItem.canOpen ? NotificationText.openActionLabel(delegateItem.openAction) : ""
-                        textFormat: Text.PlainText
-                        color: StyleTokens.textPrimaryBright
-                        font.pixelSize: 11
-                        font.family: root.textFontFamily
-                        font.weight: Font.DemiBold
-                    }
-
-                    MouseArea {
-                        id: openMouse
-                        objectName: "openMouse"
-
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: if (!root.justInserted()) root.notificationActivated(model.id)
-                    }
+                    label: delegateItem.canOpen ? NotificationText.actionLabel(delegateItem.openAction) : ""
+                    accented: true
+                    textFontFamily: root.textFontFamily
+                    onClicked: if (!root.justInserted()) root.notificationActivated(model.id)
                 }
             }
         }

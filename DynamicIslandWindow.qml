@@ -2955,6 +2955,7 @@ PanelWindow {
                         imagePath: islandContainer.notificationImagePath
                         urgency: islandContainer.notificationUrgency
                         expanded: islandContainer.notificationExpanded
+                        availableWidth: root.width - 48
                         iconText: root.notificationStatusIcon
                         iconFontFamily: root.iconFontFamily
                         textFontFamily: root.textFontFamily

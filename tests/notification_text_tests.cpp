@@ -129,26 +129,30 @@ private slots:
         QVERIFY(function.call({QJSValue(QJSValue::UndefinedValue)}).isNull());
     }
 
-    void openActionLabelIsTheShortCleanText_data()
+    void anActionIsLabelledAsSent_data()
     {
+        QTest::addColumn<QString>("id");
         QTest::addColumn<QString>("text");
         QTest::addColumn<QString>("label");
-        QTest::newRow("empty") << QString() << QStringLiteral("Open");
-        QTest::newRow("default") << QStringLiteral("default") << QStringLiteral("Open");
-        QTest::newRow("numbered") << QStringLiteral("1. Reply") << QStringLiteral("Reply");
-        QTest::newRow("short") << QStringLiteral("Reply") << QStringLiteral("Reply");
-        QTest::newRow("thirteen characters") << QStringLiteral("Open the chat") << QStringLiteral("Open");
-        QTest::newRow("twelve characters") << QStringLiteral("Open the cha") << QStringLiteral("Open the cha");
+        QTest::newRow("empty default") << "default" << "" << "Open";
+        QTest::newRow("default") << "default" << "Default" << "Open";
+        QTest::newRow("default with a label") << "default" << "Open the chat" << "Open the chat";
+        QTest::newRow("numbered") << "default" << "1. Reply" << "1. Reply";
+        QTest::newRow("starts with a number") << "snooze" << "5 minutes" << "5 minutes";
+        QTest::newRow("two lines") << "show" << " Show\n  again " << "Show again";
+        QTest::newRow("empty") << "mark-read" << "" << "mark-read";
+        QTest::newRow("another action called default") << "layout" << "Default" << "Default";
     }
 
-    void openActionLabelIsTheShortCleanText()
+    void anActionIsLabelledAsSent()
     {
+        QFETCH(QString, id);
         QFETCH(QString, text);
         QFETCH(QString, label);
         QJSValue action = m_engine.newObject();
-        action.setProperty(QStringLiteral("id"), QStringLiteral("default"));
+        action.setProperty(QStringLiteral("id"), id);
         action.setProperty(QStringLiteral("text"), text);
-        QCOMPARE(call(QStringLiteral("openActionLabel"), {action}), label);
+        QCOMPARE(call(QStringLiteral("actionLabel"), {action}), label);
     }
 
     // Hostile bodies must stay linear: each case finishes well under a second.

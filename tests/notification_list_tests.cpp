@@ -39,7 +39,7 @@ ListModel {
                 actions: [{id: "default", text: ""}], imagePath: avatarPath, urgency: 1, timestamp: 9, count: 1});
         append({id: "a9", appName: "Pebble Chat", appIcon: "", summary: "Tobias Finch replied to the thread about moving the lantern festival to the old pier",
                 body: "Saturday works better for the boats.",
-                actions: [{id: "default", text: ""}], imagePath: "", urgency: 1, timestamp: 10, count: 1});
+                actions: [{id: "default", text: "Open the thread about the lantern festival"}], imagePath: "", urgency: 1, timestamp: 10, count: 1});
     }
     function dropFirst() { remove(0); }
     function addFirst() {
@@ -132,7 +132,6 @@ class NotificationListTests : public QObject {
     }
 
     QQuickItem *openButton(int row) const { return byName(card(row)->parentItem(), "openButton"); }
-    QQuickItem *openMouse(int row) const { return byName(card(row)->parentItem(), "openMouse"); }
 
     bool buttonShows(int row) const
     {
@@ -307,11 +306,20 @@ private slots:
         QCOMPARE(buttonLabel(0), QStringLiteral("Open"));
     }
 
-    void theButtonUsesTheShortLabelOfTheDefaultAction()
+    void theButtonUsesTheLabelOfTheDefaultAction()
     {
         hover(1);
         QTRY_VERIFY(buttonShows(1));
         QCOMPARE(buttonLabel(1), QStringLiteral("Reply"));
+    }
+
+    void aLongLabelIsElided()
+    {
+        hover(8);
+        QTRY_VERIFY(buttonShows(8));
+        QCOMPARE(buttonLabel(8), QStringLiteral("Open the thread about the lantern festival"));
+        QVERIFY(openButton(8)->width() < 200);
+        QVERIFY(textShowing(openButton(8), buttonLabel(8))->property("truncated").toBool());
     }
 
     void hoveringACardThatCannotBeOpenedShowsNoButton()
@@ -370,7 +378,7 @@ private slots:
         QVERIFY(!buttonShows(0));
         hoverButton(0);
         QTRY_VERIFY(buttonShows(0));
-        QTRY_VERIFY(openMouse(0)->property("containsMouse").toBool());
+        QTRY_VERIFY(openButton(0)->property("hovered").toBool());
         QVERIFY(highlighted(0));
     }
 
@@ -391,7 +399,7 @@ private slots:
         hover(0);
         QTRY_VERIFY(buttonShows(0));
         hoverButton(0);
-        QTRY_VERIFY(openMouse(0)->property("containsMouse").toBool());
+        QTRY_VERIFY(openButton(0)->property("hovered").toBool());
         QVERIFY(buttonShows(0));
     }
 
@@ -400,7 +408,7 @@ private slots:
         hover(0);
         QTRY_VERIFY(buttonShows(0));
         hoverButton(0);
-        QTRY_VERIFY(openMouse(0)->property("containsMouse").toBool());
+        QTRY_VERIFY(openButton(0)->property("hovered").toBool());
         QVERIFY(highlighted(0));
     }
 
@@ -538,67 +546,6 @@ private slots:
         QTest::keyClick(&m_window, Qt::Key_Return);
         QCOMPARE(m_activated->count(), 0);
         QCOMPARE(m_dismissed->count(), 0);
-    }
-
-    QStringList popupLabels(QObject *popup, const char *property)
-    {
-        QStringList labels;
-        for (const QVariant &action : popup->property(property).toList())
-            labels << action.toMap().value(QStringLiteral("text")).toString();
-        return labels;
-    }
-
-    // The popup shares the label rule; it must keep its labels.
-    void thePopupKeepsItsActionLabels()
-    {
-        QQmlComponent component(&m_engine, QUrl::fromLocalFile(QStringLiteral(SOURCE_DIR "/qml/island/NotificationLayer.qml")));
-        QVariantList actions{QVariantMap{{"id", "default"}, {"text", "1. Reply now"}}, QVariantMap{{"id", "reply"}, {"text", "Reply"}}};
-        std::unique_ptr<QObject> popup(component.createWithInitialProperties({{"actions", actions}}));
-        QVERIFY2(popup, qPrintable(component.errorString()));
-        QCOMPARE(popupLabels(popup.get(), "compactActions"), (QStringList{QStringLiteral("Reply now"), QStringLiteral("Reply")}));
-    }
-
-    void aPopupWhoseDefaultActionIsSettingsHasNoOpenAction()
-    {
-        QQmlComponent component(&m_engine, QUrl::fromLocalFile(QStringLiteral(SOURCE_DIR "/qml/island/NotificationLayer.qml")));
-        QVariantList actions{QVariantMap{{"id", "default"}, {"text", "Settings"}}};
-        std::unique_ptr<QObject> popup(component.createWithInitialProperties({{"actions", actions}}));
-        QVERIFY2(popup, qPrintable(component.errorString()));
-        QVERIFY(popup->property("openAction").isNull());
-    }
-
-    void thePopupKeepsItsLabelsWithMoreThanTwoActions()
-    {
-        QQmlComponent component(&m_engine, QUrl::fromLocalFile(QStringLiteral(SOURCE_DIR "/qml/island/NotificationLayer.qml")));
-        QVariantList actions{QVariantMap{{"id", "default"}, {"text", ""}},
-                             QVariantMap{{"id", "a"}, {"text", "1. Allow once"}},
-                             QVariantMap{{"id", "b"}, {"text", "2. Always allow here"}},
-                             QVariantMap{{"id", "c"}, {"text", "3. Deny"}}};
-        std::unique_ptr<QObject> popup(component.createWithInitialProperties({{"actions", actions}}));
-        QVERIFY2(popup, qPrintable(component.errorString()));
-        QCOMPARE(popupLabels(popup.get(), "compactActions"),
-                 (QStringList{QStringLiteral("Open"), QStringLiteral("Allow"), QStringLiteral("Deny")}));
-    }
-
-    void theExpandedPopupBarKeepsItsPillLabels()
-    {
-        QQmlComponent component(&m_engine, QUrl::fromLocalFile(QStringLiteral(SOURCE_DIR "/qml/island/NotificationLayer.qml")));
-        QVariantList actions{QVariantMap{{"id", "default"}, {"text", "1. Reply now"}}, QVariantMap{{"id", "snooze"}, {"text", "Snooze"}}};
-        std::unique_ptr<QObject> popup(component.createWithInitialProperties({{"actions", actions}, {"expanded", true}}));
-        QVERIFY2(popup, qPrintable(component.errorString()));
-        QStringList labels;
-        for (QQuickItem *item : below(qobject_cast<QQuickItem *>(popup.get()))) {
-            if (!item->property("btnText").isValid() || !item->isVisible())
-                continue;
-            const QList<QQuickItem *> inside = below(item);
-            for (auto it = inside.crbegin(); it != inside.crend(); ++it) {
-                if ((*it)->property("contentWidth").isValid()) {
-                    labels << (*it)->property("text").toString();
-                    break;
-                }
-            }
-        }
-        QCOMPARE(labels, (QStringList{QStringLiteral("Reply now"), QStringLiteral("Snooze")}));
     }
 
     void escapeStillClosesThePanel()
