@@ -76,6 +76,24 @@ private slots:
         QVERIFY2(missing.isEmpty(), qPrintable(missing.join(QStringLiteral(", "))));
     }
 
+    // An emoji, for example, is an empty box on a system without a font for it.
+    void everyOtherSignIsInTheTextFamily()
+    {
+        const QString family = textFamily();
+        QVERIFY(QFontDatabase::families().contains(family));
+        const QRawFont font = QRawFont::fromFont(QFont(family, 16));
+        QCOMPARE(font.familyName(), family);
+
+        const QList<ShellIcons::Icon> signs = ShellIcons::used(QStringLiteral(SOURCE_DIR), ShellIcons::isOtherSign);
+        QVERIFY(!signs.isEmpty());
+        QStringList missing;
+        for (const ShellIcons::Icon &sign : signs) {
+            if (!font.supportsCharacter(sign.codepoint))
+                missing << QStringLiteral("U+%1 in %2").arg(uint(sign.codepoint), 0, 16).arg(sign.file);
+        }
+        QVERIFY2(missing.isEmpty(), qPrintable(missing.join(QStringLiteral(", "))));
+    }
+
     void textFamilyResolvesToItself()
     {
         const QString family = textFamily();

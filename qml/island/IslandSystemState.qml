@@ -14,7 +14,7 @@ Item {
     property bool lyricsCavaActive: false
 
     readonly property string systemServicesClientId: "island-system-state-" + Math.random().toString(36).slice(2)
-    readonly property string defaultStatusIcon: "\ud83c\udfa7"
+    readonly property string defaultStatusIcon: "\uf025"
     readonly property string volumeStatusIcon: "\ueb75"
     readonly property string muteStatusIcon: "\ueb24"
     readonly property string brightnessLowStatusIcon: "\u{F00DE}"

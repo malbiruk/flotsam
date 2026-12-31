@@ -455,12 +455,12 @@ Item {
                         textFormat: Text.PlainText
                         anchors.centerIn: parent
                         visible: !root.hasResolvedAppIcon || appIconImage.status === Image.Error
-                        text: root.isAgentNotification ? "✦" : (root.urgency === 2 ? "" : root.iconText)
+                        text: root.isAgentNotification ? "\u{F0AE2}" : (root.urgency === 2 ? "" : root.iconText)
                         color: root.isAgentNotification
                             ? StyleTokens.accent
                             : (root.urgency === 2 ? StyleTokens.danger : StyleTokens.textPrimaryBright)
-                        font.pixelSize: root.isAgentNotification ? 13 : ShellFonts.icon(13)
-                        font.family: root.isAgentNotification ? root.textFontFamily : root.iconFontFamily
+                        font.pixelSize: ShellFonts.icon(13)
+                        font.family: root.iconFontFamily
                     }
                 }
             }
@@ -538,9 +538,9 @@ Item {
                                 textFormat: Text.PlainText
                                 width: 14
                                 horizontalAlignment: Text.AlignHCenter
-                                text: root.otpCopied ? "✓" : "📋"
-                                font.pixelSize: 11
-                                font.family: root.textFontFamily
+                                text: root.otpCopied ? "\uf00c" : "\uf0c5"
+                                font.pixelSize: ShellFonts.icon(11)
+                                font.family: root.iconFontFamily
                                 color: root.otpCopied ? StyleTokens.success : StyleTokens.accent
                                 anchors.verticalCenter: parent.verticalCenter
                             }
@@ -693,10 +693,10 @@ Item {
                             textFormat: Text.PlainText
                             anchors.centerIn: parent
                             visible: !root.hasSenderAvatar && (!root.hasResolvedAppIcon || appIconHeaderImage.status === Image.Error)
-                            text: root.isAgentNotification ? "✦" : (root.urgency === 2 ? "" : root.iconText)
+                            text: root.isAgentNotification ? "\u{F0AE2}" : (root.urgency === 2 ? "" : root.iconText)
                             color: root.isAgentNotification ? StyleTokens.accent : (root.urgency === 2 ? StyleTokens.danger : StyleTokens.textSecondary)
-                            font.pixelSize: root.isAgentNotification ? 11 : ShellFonts.icon(11)
-                            font.family: root.isAgentNotification ? root.textFontFamily : root.iconFontFamily
+                            font.pixelSize: ShellFonts.icon(11)
+                            font.family: root.iconFontFamily
                         }
                     }
                 }

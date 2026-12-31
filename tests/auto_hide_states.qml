@@ -2433,6 +2433,12 @@ ShellRoot {
                 check(popupIs(7, "Hello"), "a popup");
                 checkFonts("a popup", ["icon", "text"]);
                 forget(7);
+                present({ id: 8, appName: "Claude Code", summary: "Your login code is 482913", body: "Valid for five minutes" }, "popup");
+            }],
+            [600, () => {
+                check(popupIs(8, "Your login code is 482913"), "a popup with a code");
+                checkFonts("a popup with a code", ["icon", "text"]);
+                forget(8);
                 island.toggleControlCenterWindow();
             }],
             [600, () => {

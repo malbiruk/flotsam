@@ -385,7 +385,7 @@ PanelWindow {
     readonly property string heroFontFamily: userConfig.heroFontFamily
     readonly property string timeFontFamily: userConfig.timeFontFamily
     readonly property int bodyFontSize: userConfig.bodyFontSize
-    readonly property string defaultSplitIcon: "\ud83c\udfa7"
+    readonly property string defaultSplitIcon: "\uf025"
     readonly property string notificationStatusIcon: "\uf0f3"
     readonly property int dynamicIslandAcceptedButtons: userConfig.mouseButtonsMask([
         1,
