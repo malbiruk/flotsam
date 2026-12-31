@@ -407,7 +407,7 @@ Scope {
     Timer {
         interval: 3000
         running: true
-        onTriggered: SystemServices.logNotificationDaemonOwner()
+        onTriggered: SystemServices.checkNotificationDaemonOwner()
     }
 
     Timer {

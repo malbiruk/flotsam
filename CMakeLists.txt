@@ -186,6 +186,11 @@ if(BUILD_TESTING)
     target_link_libraries(screen_share_tests PRIVATE IslandBackend Qt6::Core Qt6::DBus Qt6::Test)
     add_test(NAME screen_share COMMAND "${DBUS_RUN_SESSION_EXECUTABLE}" -- "$<TARGET_FILE:screen_share_tests>")
 
+    add_executable(notification_daemon_tests tests/notification_daemon_tests.cpp)
+    target_include_directories(notification_daemon_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/backend)
+    target_link_libraries(notification_daemon_tests PRIVATE IslandBackend Qt6::Core Qt6::DBus Qt6::Test)
+    add_test(NAME notification_daemon COMMAND "${DBUS_RUN_SESSION_EXECUTABLE}" -- "$<TARGET_FILE:notification_daemon_tests>")
+
     add_executable(screen_recorder_tests
         tests/screen_recorder_tests.cpp
         backend/ScreenRecorderController.h
@@ -377,7 +382,9 @@ if(BUILD_TESTING)
     )
     add_dependencies(power_actions_tests IslandBackendplugin)
     add_test(NAME power_actions COMMAND power_actions_tests)
-    set_tests_properties(power_actions PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    # Commands get the PATH that the test was started with. The test fills this folder.
+    set_tests_properties(power_actions PROPERTIES ENVIRONMENT
+        "QT_QPA_PLATFORM=offscreen;PATH=${CMAKE_CURRENT_BINARY_DIR}/power_actions_bin")
 
     add_executable(island_clock_tests tests/island_clock_tests.cpp)
     target_link_libraries(island_clock_tests PRIVATE Qt6::DBus Qt6::Gui Qt6::Qml Qt6::Quick Qt6::Test)

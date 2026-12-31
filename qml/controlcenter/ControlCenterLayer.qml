@@ -666,9 +666,14 @@ Item {
             "-c",
             "if command -v gtklock >/dev/null 2>&1; then gtklock -d; "
                 + "elif command -v swaylock >/dev/null 2>&1; then swaylock; "
-                + "elif command -v loginctl >/dev/null 2>&1; then loginctl lock-session; "
+                + "elif command -v hyprlock >/dev/null 2>&1; then hyprlock; "
+                // It succeeds with no locker listening, too. One that locks sets the session's LockedHint.
+                + "elif loginctl lock-session; then "
+                + "for i in 1 2 3 4 5 6; do sleep 0.5; "
+                + "[ \"$(loginctl show-session auto -p LockedHint --value)\" != yes ] || exit 0; done; exit 127; "
                 + "else exit 127; fi"
-        ], "Power", "Lock failed", configured.length > 0 ? "" : "Set a lock command, or install gtklock or swaylock.",
+        ], "Power", "The screen may not be locked", configured.length > 0 ? ""
+               : "No locker answered. Install gtklock, swaylock or hyprlock, or set another locker's command in the settings app under System.",
            "lock", true);
     }
 

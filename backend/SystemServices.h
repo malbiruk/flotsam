@@ -107,7 +107,7 @@ public:
     Q_INVOKABLE bool cancelPowerProfileApply();
     Q_INVOKABLE void setCavaClientActive(const QString &clientId, bool active);
     Q_INVOKABLE void ensureUserConfigAvailable();
-    Q_INVOKABLE void logNotificationDaemonOwner() const;
+    Q_INVOKABLE void checkNotificationDaemonOwner();
     // Marked as a secret, so that the clipboard history leaves it out.
     Q_INVOKABLE void copyToClipboard(const QString &text);
     Q_INVOKABLE void requestBatteryThresholdState();

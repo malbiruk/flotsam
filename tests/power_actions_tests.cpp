@@ -1,7 +1,10 @@
+#include <QDir>
 #include <QFile>
 #include <QProcess>
 #include <QQmlComponent>
 #include <QQmlEngine>
+#include <QScopeGuard>
+#include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QtTest>
 
@@ -123,6 +126,12 @@ private slots:
     void initTestCase()
     {
         QVERIFY(m_config.isValid());
+        const QString bin = qEnvironmentVariable("PATH");
+        QVERIFY2(bin.endsWith(QStringLiteral("power_actions_bin")), "Run this test through CTest.");
+        QDir(bin).removeRecursively();
+        QVERIFY(QDir().mkpath(bin));
+        for (const QString &tool : {QStringLiteral("sh"), QStringLiteral("sleep"), QStringLiteral("touch")})
+            QVERIFY(QFile::link(QStringLiteral("/bin/") + tool, bin + QLatin1Char('/') + tool));
         qputenv("XDG_CONFIG_HOME", m_config.path().toUtf8());
         qmlRegisterType<Process>("Quickshell.Io", 0, 1, "Process");
         qmlRegisterType<SplitParser>("Quickshell.Io", 0, 1, "SplitParser");
@@ -172,6 +181,51 @@ private slots:
         QVERIFY(layer(host.get()));
         QTRY_VERIFY(QFile::exists(work.filePath(verb)));
         QTRY_VERIFY(idle(host.get()));
+    }
+
+    void lockSaysWhenTheScreenMayNotBeLocked_data()
+    {
+        QTest::addColumn<QMap<QString, QString>>("programs");
+        QTest::addColumn<bool>("notice");
+        QTest::newRow("no locker answers") << QMap<QString, QString>{{"loginctl", "[ \"$1\" = lock-session ] || echo no"}} << true;
+        QTest::newRow("a locker answers") << QMap<QString, QString>{{"loginctl", "[ \"$1\" = lock-session ] || echo yes"}} << false;
+        QTest::newRow("no session") << QMap<QString, QString>{{"loginctl", "exit 1"}} << true;
+        QTest::newRow("nothing installed") << QMap<QString, QString>{} << true;
+        QTest::newRow("hyprlock") << QMap<QString, QString>{{"hyprlock", "exit 0"}, {"loginctl", "exit 1"}} << false;
+        QTest::newRow("hyprlock fails") << QMap<QString, QString>{{"hyprlock", "exit 1"}} << true;
+    }
+
+    void lockSaysWhenTheScreenMayNotBeLocked()
+    {
+        using Programs = QMap<QString, QString>;
+        QFETCH(Programs, programs);
+        QFETCH(bool, notice);
+        const QDir bin(qEnvironmentVariable("PATH"));
+        const auto removePrograms = qScopeGuard([&] {
+            for (const QString &program : programs.keys())
+                QFile::remove(bin.filePath(program));
+        });
+        for (auto program = programs.cbegin(); program != programs.cend(); ++program) {
+            QFile file(bin.filePath(program.key()));
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            file.write("#!/bin/sh\n" + program.value().toUtf8() + "\n");
+            file.close();
+            QVERIFY(file.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+        }
+
+        QQmlEngine engine;
+        const auto host = loadControlCenter(engine);
+        QVERIFY(host && layer(host.get()));
+        QSignalSpy notices(engine.singletonInstance<QObject *>("IslandBackend", "SystemServices"),
+                           SIGNAL(noticeRequested(QString,QString,QString,bool)));
+        QVERIFY(notices.isValid());
+        QVERIFY(QMetaObject::invokeMethod(layer(host.get()), "triggerLock"));
+        QTRY_VERIFY(idle(host.get()));
+        QCOMPARE(notices.count(), notice ? 1 : 0);
+        if (notice) {
+            QCOMPARE(notices.at(0).at(1).toString(), QStringLiteral("The screen may not be locked"));
+            QVERIFY(notices.at(0).at(3).toBool());
+        }
     }
 };
 

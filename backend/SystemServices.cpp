@@ -396,9 +396,9 @@ void SystemServices::handlePipeWireOutput() {
     });
 }
 
-// Called from shell.qml shortly after startup so the journal shows who serves notifications
-// if Quickshell's NotificationServer could not take the bus name (e.g. swaync still running).
-void SystemServices::logNotificationDaemonOwner() const {
+// The journal shows who serves notifications, and a notice says so if Quickshell's
+// NotificationServer could not take the bus name (e.g. swaync still running).
+void SystemServices::checkNotificationDaemonOwner() {
     QDBusConnectionInterface *bus = QDBusConnection::sessionBus().interface();
     if (!bus)
         return;
@@ -428,6 +428,9 @@ void SystemServices::logNotificationDaemonOwner() const {
     const QString owner = comm.open(QIODevice::ReadOnly) ? QString::fromUtf8(comm.readAll()).trimmed() : QStringLiteral("?");
     qWarning().noquote() << QStringLiteral("[Notifications] %1 is owned by %2 (pid %3); flotsam will take it over "
                                            "once that process releases the name").arg(name, owner).arg(ownerPid);
+    emit noticeRequested(QStringLiteral("flotsam"), QStringLiteral("Notifications go to %1").arg(owner),
+                         QStringLiteral("Another notification daemon is running, so they don't show in flotsam. "
+                                        "When it ends, flotsam takes over."), false);
 }
 
 void SystemServices::copyToClipboard(const QString &text) {

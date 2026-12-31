@@ -58,7 +58,7 @@ PagePanel {
 
         CommandRow {
             title: "Lock"
-            help: "The screen locker that Lock in the power menu starts, for example gtklock -d. Empty tries gtklock, swaylock, then loginctl lock-session. Quotes work as in a shell, variables and pipes don't."
+            help: "The screen locker that Lock in the power menu starts, for example gtklock -d. Empty tries gtklock, swaylock, hyprlock, then loginctl lock-session. Quotes work as in a shell, variables and pipes don't."
             keyName: "lockCommand"
             placeholder: "Automatic"
         }
