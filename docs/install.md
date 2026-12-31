@@ -6,6 +6,11 @@ The short version is in the [README](../README.md#install).
 
 `./install.sh --check-deps` shows what is there and what is missing, `--dry-run` what an install would do, `--help` the other options.
 
+## After an update of Qt
+
+On Fedora, Debian, Ubuntu and openSUSE the installer has built Quickshell for the Qt that was there, and it may not start with a newer one. Run `./install.sh` again: it builds Quickshell
+again if Qt has changed. Arch updates both together.
+
 ## It doesn't start?
 
 See `journalctl --user -u flotsam -b`. The service needs a session that gives `WAYLAND_DISPLAY` to systemd and then starts `graphical-session.target`. In a session that

@@ -646,14 +646,46 @@ done
 
 # It suggests only what the package manager has.
 fake rpm 'exit 1'
-fake dnf 'case "$*" in *gtklock*) exit 1 ;; esac'
-check_output="$(FLOTSAM_INSTALLER_OS_RELEASE="$TMP_DIR/fedora" PATH="$(path_without cliphist gtklock)" "$ROOT/install.sh" --check-deps)"
+fake dnf 'case "$*" in *wf-recorder*) exit 1 ;; esac'
+check_output="$(FLOTSAM_INSTALLER_OS_RELEASE="$TMP_DIR/fedora" PATH="$(path_without cliphist wf-recorder)" "$ROOT/install.sh" --check-deps)"
 command="$(grep -F "sudo dnf install" <<< "$check_output")"
 [[ "$command" == *cliphist* ]]
-refute gtklock "$command"
-grep -Fxq -- "Your package manager didn't find: gtklock. Your distribution may not package them, or its package lists are old." <<< "$check_output"
+refute wf-recorder "$command"
+grep -Fxq -- "Your package manager didn't find: wf-recorder. Your distribution may not package them, or its package lists are old." <<< "$check_output"
 rm "$FAKE_BIN/rpm"
 fake dnf
+
+# One of the lockers that Lock looks for is enough. Without any it names one that the distribution has.
+lockers="$(sed -n 's/.*command -v \([a-z]*lock\) .*/\1/p' "$ROOT/qml/controlcenter/ControlCenterLayer.qml")"
+[[ "$(wc -w <<< "$lockers")" -ge 3 ]]
+for locker in $lockers; do
+  fake "$locker"
+  # shellcheck disable=SC2086
+  check_output="$(PATH="$FAKE_BIN:$(path_without $lockers)" "$ROOT/install.sh" --check-deps)"
+  rm "$FAKE_BIN/$locker"
+  grep -Fq -- "[✓] $locker" <<< "$check_output"
+done
+for case in fedora:swaylock arch:gtklock; do
+  check_output="$(FLOTSAM_INSTALLER_OS_RELEASE="$TMP_DIR/${case%%:*}" PATH="$(path_without gtklock swaylock hyprlock)" "$ROOT/install.sh" --check-deps)"
+  grep -Fq -- "(Optional, package: ${case#*:})" <<< "$check_output"
+done
+
+# The timer needs pw-play and its sound. A package that has two missing tools is suggested once.
+for case in ubuntu:pipewire-bin fedora:pipewire-utils opensuse:pipewire-tools arch:pipewire-audio; do
+  check_output="$(FLOTSAM_INSTALLER_SOUNDS="$TMP_DIR/no-sounds" FLOTSAM_INSTALLER_OS_RELEASE="$TMP_DIR/${case%%:*}" \
+    PATH="$(path_without pw-play pw-mon)" "$ROOT/install.sh" --check-deps)"
+  grep -Fq -- "Sound of the timer (Optional, package: ${case#*:})" <<< "$check_output"
+  grep -Fq -- "Sound of the timer (Optional, package: sound-theme-freedesktop)" <<< "$check_output"
+  [[ "$(grep -F -- "${case#*:}" <<< "$check_output" | tail -1 | grep -Fo -- "${case#*:}" | wc -l)" == 1 ]]
+done
+
+# Another notification daemon is named, in a session. $$ is this test, bash.
+fake dbus-send "echo '   uint32 $$'"
+check_output="$(DBUS_SESSION_BUS_ADDRESS=unix:path=/nowhere PATH="$FAKE_BIN:$PATH" "$ROOT/install.sh" --check-deps)"
+grep -Fq -- "Notifications go to $(< /proc/$$/comm), not to flotsam" <<< "$check_output"
+check_output="$(DBUS_SESSION_BUS_ADDRESS='' PATH="$FAKE_BIN:$PATH" "$ROOT/install.sh" --check-deps)"
+refute "Notifications go to" "$check_output"
+rm "$FAKE_BIN/dbus-send"
 
 # It counts as installed where a user's PATH doesn't have it, as on Debian.
 mkdir "$FLOTSAM_INSTALLER_SBIN"

@@ -593,28 +593,28 @@ distribution_runtime_packages() {
   case "$DISTRO_FAMILY" in
     arch)
       printf '%s\n' \
-        wireplumber pipewire libpulse \
+        wireplumber pipewire pipewire-audio libpulse \
         brightnessctl upower bluez bluez-utils \
         polkit networkmanager wl-clipboard cliphist \
-        psmisc cava
+        psmisc cava sound-theme-freedesktop
       ;;
     apt)
       printf '%s\n' \
-        wireplumber pipewire pulseaudio-utils brightnessctl dbus upower bluez \
+        wireplumber pipewire pipewire-bin pulseaudio-utils brightnessctl dbus upower bluez \
         pkexec polkitd network-manager wl-clipboard cliphist \
-        psmisc cava
+        psmisc cava sound-theme-freedesktop
       ;;
     dnf)
       printf '%s\n' \
-        wireplumber pipewire pulseaudio-utils brightnessctl dbus-daemon upower bluez bluez-tools \
-        polkit NetworkManager wl-clipboard cliphist \
-        psmisc cava
+        wireplumber pipewire pipewire-utils pulseaudio-utils brightnessctl dbus-daemon upower bluez bluez-tools \
+        polkit NetworkManager wl-clipboard cliphist util-linux \
+        psmisc cava sound-theme-freedesktop
       ;;
     zypper)
       printf '%s\n' \
-        wireplumber pipewire pulseaudio-utils brightnessctl dbus-1 upower bluez \
+        wireplumber pipewire pipewire-tools pulseaudio-utils brightnessctl dbus-1 upower bluez \
         polkit pkexec NetworkManager wl-clipboard cliphist \
-        psmisc cava
+        psmisc cava sound-theme-freedesktop
       ;;
   esac
 }
@@ -1423,16 +1423,52 @@ check_power_profile() {
   fi
 }
 
+check_timer_sound() {
+  if [[ -e "${FLOTSAM_INSTALLER_SOUNDS:-/usr/share/sounds}/freedesktop/stereo/alarm-clock-elapsed.oga" ]]; then
+    printf '  [✓] %-22s - %s\n' "alarm sound" "Sound of the timer"
+  else
+    printf '  [ ] %-22s - %s (Optional, package: sound-theme-freedesktop)\n' "alarm sound" "Sound of the timer"
+    missing_optional+=("sound-theme-freedesktop")
+  fi
+}
+
+# Any of the three that Lock looks for.
+check_locker() {
+  local locker=gtklock candidate
+  [[ "$DISTRO_FAMILY" != dnf ]] || locker=swaylock # Fedora has no gtklock.
+  for candidate in gtklock swaylock hyprlock; do
+    if command -v "$candidate" >/dev/null 2>&1; then
+      locker="$candidate"
+      break
+    fi
+  done
+  check_feature "$locker" "$locker" "Screen locker for Lock in the power menu (or set another one in the settings)"
+}
+
+check_notification_daemon() {
+  local pid name
+  [[ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ]] || return 0
+  pid="$(dbus-send --session --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus \
+    org.freedesktop.DBus.GetConnectionUnixProcessID string:org.freedesktop.Notifications 2>/dev/null \
+    | sed -n 's/^ *uint32 //p')" || return 0
+  name="$(cat "/proc/$pid/comm" 2>/dev/null)" || return 0
+  [[ "$name" != quickshell && "$name" != qs ]] || return 0
+  printf "  [ ] %-22s - Notifications go to %s, not to flotsam. When it ends, flotsam takes over.\n" "notifications" "$name"
+}
+
 check_dependencies() {
   log "flotsam Dependency Status"
 
   # rfkill and tlp are here on Debian and openSUSE, where the launcher looks too.
   local PATH="$PATH:${FLOTSAM_INSTALLER_SBIN-/usr/sbin}"
   local missing_optional=() pkexec_package=polkit rfkill_package=util-linux nmcli_package=NetworkManager
+  local pw_play_package=pipewire-utils pw_mon_package=pipewire-utils
   # Debian and openSUSE ship pkexec on its own, Debian also rfkill.
   [[ "$DISTRO_FAMILY" != apt && "$DISTRO_FAMILY" != zypper ]] || pkexec_package=pkexec
   [[ "$DISTRO_FAMILY" != apt ]] || rfkill_package=rfkill nmcli_package=network-manager
-  [[ "$DISTRO_FAMILY" != arch ]] || nmcli_package=networkmanager
+  [[ "$DISTRO_FAMILY" != arch ]] || nmcli_package=networkmanager pw_play_package=pipewire-audio pw_mon_package=pipewire
+  [[ "$DISTRO_FAMILY" != apt ]] || pw_play_package=pipewire-bin pw_mon_package=pipewire-bin
+  [[ "$DISTRO_FAMILY" != zypper ]] || pw_play_package=pipewire-tools pw_mon_package=pipewire-tools
 
   printf '\nCore Runtime Dependencies (Mandatory):\n'
   check_tool "quickshell" "quickshell" "Wayland desktop shell runtime host" 1
@@ -1446,20 +1482,25 @@ check_dependencies() {
   check_feature "cliphist" "cliphist" "Clipboard history"
   check_feature "cava" "cava" "Audio visualizer bars next to the playing track"
   check_feature "fuser" "psmisc" "Camera & video device privacy tracking (/dev/video*)"
+  check_feature "pw-mon" "$pw_mon_package" "Signs for the microphone, the camera and screen sharing at once"
+  check_feature "pw-play" "$pw_play_package" "Sound of the timer"
+  check_timer_sound
   check_feature "wf-recorder" "wf-recorder" "Screen recorder"
   check_feature "systemd-run" "systemd" "Runs launched apps and lockers outside the shell's service"
   check_feature "xdg-open" "xdg-utils" "Opens files, folders and notification links"
-  check_feature "gtklock" "gtklock" "Screen locker for the power menu (or set lockCommand)"
+  check_locker
   check_feature "brightnessctl" "brightnessctl" "Backlight brightness adjustment"
   check_power_profile
   check_feature "bluetoothctl" "bluez" "Bluetooth device pairing & control"
   check_feature "rfkill" "$rfkill_package" "Turns Bluetooth on when it is rfkill soft-blocked"
   check_feature "nmcli" "$nmcli_package" "Wi-Fi scanning & connection manager"
   check_feature "pkexec" "$pkexec_package" "Privileged elevation (battery limit, TLP modes)"
+  check_notification_daemon
 
   # One name the package manager doesn't know would fail the whole command.
   local package available=() unavailable=()
   for package in "${missing_optional[@]}"; do
+    [[ " ${available[*]} ${unavailable[*]} " != *" $package "* ]] || continue
     if is_package_available "$package"; then
       available+=("$package")
     else
