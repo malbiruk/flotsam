@@ -1533,7 +1533,7 @@ check_dependencies() {
       "${unavailable[*]}"
   fi
   if ((${#missing_optional[@]} == 0)); then
-    printf '\nAll core and optional dependencies are satisfied! flotsam is fully featured.\n'
+    printf '\nAll optional dependencies are installed.\n'
   fi
 }
 

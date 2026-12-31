@@ -685,6 +685,15 @@ check_output="$(DBUS_SESSION_BUS_ADDRESS=unix:path=/nowhere PATH="$FAKE_BIN:$PAT
 grep -Fq -- "Notifications go to $(< /proc/$$/comm), not to flotsam" <<< "$check_output"
 check_output="$(DBUS_SESSION_BUS_ADDRESS='' PATH="$FAKE_BIN:$PATH" "$ROOT/install.sh" --check-deps)"
 refute "Notifications go to" "$check_output"
+# flotsam's own process is quickshell.
+mkdir "$TMP_DIR/flotsam"
+ln -s "$(command -v bash)" "$TMP_DIR/flotsam/quickshell"
+"$TMP_DIR/flotsam/quickshell" -c 'sleep 20; :' > /dev/null 2>&1 &
+flotsam_pid=$!
+fake dbus-send "echo '   uint32 $flotsam_pid'"
+check_output="$(DBUS_SESSION_BUS_ADDRESS=unix:path=/nowhere PATH="$FAKE_BIN:$PATH" "$ROOT/install.sh" --check-deps)"
+kill "$flotsam_pid"
+refute "Notifications go to" "$check_output"
 rm "$FAKE_BIN/dbus-send"
 
 # It counts as installed where a user's PATH doesn't have it, as on Debian.
