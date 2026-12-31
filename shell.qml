@@ -682,6 +682,8 @@ Scope {
             // Transient: a popup only, never history.
             if (mode === "history") {
                 notification.expire();
+                // Quickshell reports no close for one that expires while it is being received.
+                forgetNotification(record.id);
                 return;
             }
             if (mode === "popup") {
