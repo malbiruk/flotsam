@@ -130,6 +130,7 @@ public:
 
 signals:
     void commandFinished(int id, int exitCode);
+    void wokeUp();
     void noticeRequested(const QString &appName, const QString &summary, const QString &body, bool urgent);
     void pendingCommandsChanged();
     void screenRecordingActiveChanged();
@@ -183,6 +184,7 @@ private:
     void updateBatteryMetrics();
     void applyBatteryThresholdValue(const QString &targetValue);
 
+    Q_SLOT void handlePrepareForSleep(bool starting);
     void startBusMonitor();
     void startPipeWireMonitor();
     void stopProcess(QProcess *&process);

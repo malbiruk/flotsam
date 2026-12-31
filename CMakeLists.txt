@@ -374,6 +374,16 @@ if(BUILD_TESTING)
     add_test(NAME power_actions COMMAND power_actions_tests)
     set_tests_properties(power_actions PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+    add_executable(island_clock_tests tests/island_clock_tests.cpp)
+    target_link_libraries(island_clock_tests PRIVATE Qt6::DBus Qt6::Gui Qt6::Qml Qt6::Quick Qt6::Test)
+    target_compile_definitions(island_clock_tests PRIVATE
+        SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
+        BUILD_DIR="${CMAKE_CURRENT_BINARY_DIR}"
+    )
+    add_dependencies(island_clock_tests IslandBackendplugin)
+    add_test(NAME island_clock COMMAND "${DBUS_RUN_SESSION_EXECUTABLE}" -- "$<TARGET_FILE:island_clock_tests>")
+    set_tests_properties(island_clock PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
     add_executable(settings_pages_tests tests/settings_pages_tests.cpp backend/UserConfigBackend.h backend/UserConfigBackend.cpp
         settings-app/backend.hpp settings-app/backend.cpp)
     target_include_directories(settings_pages_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/backend ${CMAKE_CURRENT_SOURCE_DIR}/settings-app)

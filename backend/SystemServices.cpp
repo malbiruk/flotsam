@@ -126,6 +126,14 @@ SystemServices::SystemServices(QObject *parent)
     });
 
     ScopedLaunch::probe();
+    QDBusConnection::systemBus().connect(
+        QStringLiteral("org.freedesktop.login1"),
+        QStringLiteral("/org/freedesktop/login1"),
+        QStringLiteral("org.freedesktop.login1.Manager"),
+        QStringLiteral("PrepareForSleep"),
+        this,
+        SLOT(handlePrepareForSleep(bool))
+    );
     startBusMonitor();
     startPipeWireMonitor();
     requestScreenRecordingSnapshot();
@@ -282,6 +290,11 @@ void SystemServices::stopProcess(QProcess *&process) {
         }
     }
     current->deleteLater();
+}
+
+void SystemServices::handlePrepareForSleep(bool starting) {
+    if (!starting)
+        emit wokeUp();
 }
 
 void SystemServices::startBusMonitor() {

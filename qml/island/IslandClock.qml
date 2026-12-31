@@ -1,4 +1,5 @@
 import QtQuick
+import IslandBackend
 
 Item {
     id: root
@@ -34,6 +35,15 @@ Item {
     }
 
     onClockFormatChanged: updateClock()
+
+    // The timer stands still during sleep.
+    Connections {
+        target: SystemServices
+
+        function onWokeUp() {
+            root.updateClock();
+        }
+    }
 
     Timer {
         id: clockTimer
