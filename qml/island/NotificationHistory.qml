@@ -450,7 +450,6 @@ Item {
                     anchors.verticalCenter: parent.verticalCenter
                     height: 22
                     label: delegateItem.canOpen ? NotificationText.actionLabel(delegateItem.openAction) : ""
-                    accented: true
                     textFontFamily: root.textFontFamily
                     onClicked: if (!root.justInserted()) root.notificationActivated(model.id)
                 }

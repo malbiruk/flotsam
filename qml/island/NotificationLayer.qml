@@ -571,7 +571,6 @@ Item {
                         model: root.actionsFit ? root.effectiveActions : []
                         delegate: NotificationActionButton {
                             label: NotificationText.actionLabel(modelData)
-                            accented: modelData.id === "default"
                             textFontFamily: root.textFontFamily
                             onClicked: root.actionTriggered(modelData.id)
                         }
@@ -940,7 +939,6 @@ Item {
                     delegate: NotificationActionButton {
                         height: 30
                         label: NotificationText.actionLabel(modelData)
-                        accented: modelData.id === "default"
                         maximumLabelWidth: expandedActionBar.width - 18
                         textFontFamily: root.textFontFamily
                         onClicked: root.actionTriggered(modelData.id)

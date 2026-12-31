@@ -8,21 +8,17 @@ Rectangle {
     signal clicked()
 
     property string label: ""
-    property bool accented: false
     property real maximumLabelWidth: 150
     property string textFontFamily: ""
     readonly property bool hovered: mouse.containsMouse
-    readonly property var tint: accented ? StyleTokens.accent : null
 
     width: labelText.width + 18
     height: 28
     radius: height / 2
-    color: mouse.pressed
-        ? StyleTokens.accentPressed
-        : (tint ? StyleTokens.withAlpha(tint, hovered ? 0.32 : 0.18)
-            : (hovered ? StyleTokens.cardFillHover : StyleTokens.cardFillActive))
-    border.color: tint
-        ? StyleTokens.withAlpha(tint, hovered ? 1 : 0.55)
+    // Over any card: with a color file, cardFillActive can be the color of the card itself.
+    color: StyleTokens.withAlpha(StyleTokens.textPrimaryBright, mouse.pressed ? 0.4 : hovered ? 0.28 : 0.15)
+    border.color: hovered
+        ? StyleTokens.withAlpha(StyleTokens.textPrimaryBright, 0.7)
         : StyleTokens.withAlpha(StyleTokens.textMuted, 0.35)
     border.width: 1
 
