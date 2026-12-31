@@ -181,6 +181,11 @@ if(BUILD_TESTING)
     target_link_libraries(volume_events_tests PRIVATE IslandBackend Qt6::Core Qt6::Qml Qt6::Test)
     add_test(NAME volume_events COMMAND volume_events_tests)
 
+    add_executable(screen_share_tests tests/screen_share_tests.cpp)
+    target_include_directories(screen_share_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/backend)
+    target_link_libraries(screen_share_tests PRIVATE IslandBackend Qt6::Core Qt6::DBus Qt6::Test)
+    add_test(NAME screen_share COMMAND "${DBUS_RUN_SESSION_EXECUTABLE}" -- "$<TARGET_FILE:screen_share_tests>")
+
     add_executable(screen_recorder_tests
         tests/screen_recorder_tests.cpp
         backend/ScreenRecorderController.h

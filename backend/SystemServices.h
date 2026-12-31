@@ -196,12 +196,10 @@ private:
     void handleBusMonitorLine(const QString &line);
     void handlePipeWireLine(const QString &line);
     void handleRecordingPortalLine(const QString &line);
+    void setSharedSessions(const QSet<QString> &sessions);
     void applyPipeWireSnapshot(const QString &text);
     Q_INVOKABLE void handlePrivacySnapshotOutput(const QString &output);
 
-    QString extractHeaderPath(const QString &line) const;
-    QString extractObjectPath(const QString &line) const;
-    bool screenCastMemberHasSessionArgument(const QString &memberName) const;
     bool pipeWireBlockLooksLikeScreenCast(const QString &blockText) const;
 
     double parseBrightnessOutput(const QString &text, bool *ok) const;
@@ -241,9 +239,9 @@ private:
     bool m_micActive = false;
     bool m_cameraActive = false;
     QVariantList m_activePrivacyApps;
-    QSet<QString> m_activeScreenCastSessions;
-    QString m_pendingScreenCastMember;
-    QString m_pendingSessionCandidate;
+    // Portal sessions whose picture an app has opened.
+    QSet<QString> m_sharedSessions;
+    bool m_nextPathIsShared = false;
 
 
 

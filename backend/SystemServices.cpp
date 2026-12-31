@@ -20,6 +20,7 @@
 #include <QDBusConnection>
 #include <QDBusConnectionInterface>
 #include <QDBusReply>
+#include <QDBusServiceWatcher>
 #include <QDBusMessage>
 #include <QDBusArgument>
 #include <QDBusPendingCallWatcher>
@@ -126,6 +127,10 @@ SystemServices::SystemServices(QObject *parent)
     });
 
     ScopedLaunch::probe();
+    // A portal that is gone reports no end of its sessions.
+    auto *portal = new QDBusServiceWatcher(QStringLiteral("org.freedesktop.portal.Desktop"), QDBusConnection::sessionBus(),
+                                           QDBusServiceWatcher::WatchForOwnerChange, this);
+    connect(portal, &QDBusServiceWatcher::serviceOwnerChanged, this, [this] { setSharedSessions({}); });
     QDBusConnection::systemBus().connect(
         QStringLiteral("org.freedesktop.login1"),
         QStringLiteral("/org/freedesktop/login1"),
@@ -308,10 +313,12 @@ void SystemServices::startBusMonitor() {
     m_busMonitor = new QProcess(this);
     m_busMonitor->setProcessChannelMode(QProcess::MergedChannels);
     m_busMonitor->setProgram(executable);
-    // flotsam owns org.freedesktop.Notifications (shell.qml), so only the ScreenCast portal is watched.
+    // An app opens the shared picture with OpenPipeWireRemote, after the user agreed. The portal closes
+    // the session at its backend however the share ended; Closed comes only when the backend ends it.
     m_busMonitor->setArguments({
         QStringLiteral("--session"),
-        QStringLiteral("type='method_call',interface='org.freedesktop.portal.ScreenCast'"),
+        QStringLiteral("type='method_call',interface='org.freedesktop.portal.ScreenCast',member='OpenPipeWireRemote'"),
+        QStringLiteral("type='method_call',sender='org.freedesktop.portal.Desktop',interface='org.freedesktop.impl.portal.Session',member='Close'"),
         QStringLiteral("type='signal',sender='org.freedesktop.portal.Desktop',interface='org.freedesktop.portal.Session',member='Closed'")
     });
     connect(m_busMonitor, &QProcess::readyReadStandardOutput, this, &SystemServices::handleBusMonitorOutput);
@@ -320,10 +327,11 @@ void SystemServices::startBusMonitor() {
         m_busMonitor->deleteLater();
         m_busMonitor = nullptr;
         m_busMonitorBuffer.clear();
-        m_pendingScreenCastMember.clear();
-        m_pendingSessionCandidate.clear();
-        if (!m_shuttingDown)
+        m_nextPathIsShared = false;
+        if (!m_shuttingDown) {
+            setSharedSessions({});
             m_busMonitorRestartTimer.start();
+        }
     });
     m_busMonitor->start();
 }
@@ -448,72 +456,29 @@ void SystemServices::copyToClipboard(const QString &text) {
     }
 }
 
-QString SystemServices::extractHeaderPath(const QString &line) const {
-    static const QRegularExpression pathPattern(QStringLiteral("\\bpath=([^;]+);"));
-    const QRegularExpressionMatch match = pathPattern.match(line);
-    return match.hasMatch() ? match.captured(1) : QString();
-}
-
-QString SystemServices::extractObjectPath(const QString &line) const {
-    static const QRegularExpression objectPathPattern(QStringLiteral("^object path \"?([^\"\\s]+)\"?"));
-    const QRegularExpressionMatch match = objectPathPattern.match(line);
-    return match.hasMatch() ? match.captured(1) : QString();
-}
-
-bool SystemServices::screenCastMemberHasSessionArgument(const QString &memberName) const {
-    return memberName == QLatin1String("SelectSources")
-        || memberName == QLatin1String("Start")
-        || memberName == QLatin1String("OpenPipeWireRemote");
-}
-
 void SystemServices::handleRecordingPortalLine(const QString &line) {
-    if (line.isEmpty()) return;
+    static const QRegularExpression headerPattern(
+        QStringLiteral("^(?:method call|signal) .* path=([^;]+); interface=[^;]+; member=(\\w+)"));
+    static const QRegularExpression objectPathPattern(QStringLiteral("^object path \"([^\"]+)\""));
 
-    static const QRegularExpression closedPattern(
-        QStringLiteral("^signal\\b.*interface=org\\.freedesktop\\.portal\\.Session; member=Closed"));
-    if (closedPattern.match(line).hasMatch()) {
-        m_activeScreenCastSessions.remove(extractHeaderPath(line));
-        m_pendingScreenCastMember.clear();
-        m_pendingSessionCandidate.clear();
-        m_recordingSnapshotDebounceTimer.start();
-        updateScreenRecordingActive();
-        return;
+    QSet<QString> sessions = m_sharedSessions;
+    if (const auto header = headerPattern.match(line); header.hasMatch()) {
+        const QString member = header.captured(2);
+        m_nextPathIsShared = member == QLatin1String("OpenPipeWireRemote");
+        if (member == QLatin1String("Close") || member == QLatin1String("Closed"))
+            sessions.remove(header.captured(1));
+    } else if (const auto path = objectPathPattern.match(line); m_nextPathIsShared && path.hasMatch()) {
+        m_nextPathIsShared = false;
+        sessions.insert(path.captured(1));
     }
+    setSharedSessions(sessions);
+}
 
-    static const QRegularExpression methodPattern(
-        QStringLiteral("^method_call\\b.*interface=org\\.freedesktop\\.portal\\.ScreenCast; member=([A-Za-z0-9_]+)"));
-    const QRegularExpressionMatch methodMatch = methodPattern.match(line);
-    if (methodMatch.hasMatch()) {
-        m_pendingScreenCastMember = methodMatch.captured(1);
-        m_pendingSessionCandidate.clear();
-        return;
-    }
-
-    if (screenCastMemberHasSessionArgument(m_pendingScreenCastMember) && line.startsWith(QStringLiteral("object path "))) {
-        const QString sessionPath = extractObjectPath(line);
-        if (sessionPath.startsWith(QStringLiteral("/org/freedesktop/portal/desktop/session/"))) {
-            m_activeScreenCastSessions.insert(sessionPath);
-            m_pendingSessionCandidate = sessionPath;
-            if (m_pendingScreenCastMember == QLatin1String("OpenPipeWireRemote")) {
-                m_pendingScreenCastMember.clear();
-                m_pendingSessionCandidate.clear();
-            }
-            m_recordingSnapshotDebounceTimer.start();
-            updateScreenRecordingActive();
-        }
-        return;
-    }
-
-    if (m_pendingScreenCastMember == QLatin1String("Start") && line.startsWith(QStringLiteral("string "))) {
-        m_pendingScreenCastMember.clear();
-        m_pendingSessionCandidate.clear();
-        return;
-    }
-
-    if (m_pendingScreenCastMember == QLatin1String("SelectSources") && line.contains(QStringLiteral("array ["))) {
-        m_pendingScreenCastMember.clear();
-        m_pendingSessionCandidate.clear();
-    }
+void SystemServices::setSharedSessions(const QSet<QString> &sessions) {
+    if (m_sharedSessions == sessions) return;
+    m_sharedSessions = sessions;
+    m_recordingSnapshotDebounceTimer.start();
+    updateScreenRecordingActive();
 }
 
 void SystemServices::handlePipeWireLine(const QString &line) {
@@ -793,7 +758,7 @@ void SystemServices::handlePrivacySnapshotOutput(const QString &output) {
         app.insert(QStringLiteral("icon"), QStringLiteral("video-display"));
         app.insert(QStringLiteral("color"), QStringLiteral("#ff453a"));
         screenApps.prepend(app);
-    } else if (screenApps.isEmpty() && (screencastActive || !m_activeScreenCastSessions.isEmpty())) {
+    } else if (screenApps.isEmpty() && (screencastActive || !m_sharedSessions.isEmpty())) {
         QVariantMap app;
         app.insert(QStringLiteral("type"), QStringLiteral("screen"));
         app.insert(QStringLiteral("name"), QStringLiteral("Screen Sharing / Portal"));
@@ -817,7 +782,7 @@ void SystemServices::handlePrivacySnapshotOutput(const QString &output) {
     m_activePrivacyApps = allApps;
     setPortalPipeWireActive(screencastActive);
 
-    const bool captureActive = (m_micActive || m_cameraActive || screencastActive || !m_activeScreenCastSessions.isEmpty());
+    const bool captureActive = (m_micActive || m_cameraActive || screencastActive || !m_sharedSessions.isEmpty());
     const int targetInterval = captureActive ? 10000 : 25000;
     if (m_privacyPollTimer.interval() != targetInterval) {
         m_privacyPollTimer.setInterval(targetInterval);
@@ -841,7 +806,7 @@ void SystemServices::setPortalPipeWireActive(bool active) {
 void SystemServices::updateScreenRecordingActive() {
     const bool recorderActive = ScreenRecorderController::instance()
         && ScreenRecorderController::instance()->isRecording();
-    const bool active = !m_activeScreenCastSessions.isEmpty() || m_portalPipeWireActive || recorderActive;
+    const bool active = !m_sharedSessions.isEmpty() || m_portalPipeWireActive || recorderActive;
     if (m_screenRecordingActive == active) return;
     m_screenRecordingActive = active;
     emit screenRecordingActiveChanged();
