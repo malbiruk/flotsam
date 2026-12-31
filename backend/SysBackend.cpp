@@ -19,11 +19,14 @@
 namespace {
 constexpr int kCommandTimeoutMs = 500;
 constexpr int kAudioEventDebounceMs = 80;
+constexpr int kSubscriberRestartMs = 1200;
+constexpr int kSubscriberRestartMaximumMs = 60000;
 }
 
 SysBackend::SysBackend(QObject *parent)
     : QObject(parent),
       m_paSubscriber(nullptr),
+      m_paSubscriberRestartMs(kSubscriberRestartMs),
       m_volumeQueryProcess(nullptr),
       m_defaultSinkQueryProcess(nullptr),
       m_brightnessWatcher(nullptr),
@@ -338,8 +341,22 @@ void SysBackend::handleUpowerBatteryChanged() {
 // 3. volume
 void SysBackend::setupAudio() {
     m_paSubscriber = new QProcess(this);
+    m_paSubscriber->setProgram("pactl");
+    m_paSubscriber->setArguments({"subscribe"});
     m_paSubscriber->setProcessChannelMode(QProcess::MergedChannels);
+    // handleVolumeEvent looks for English words, which pactl translates.
+    QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
+    environment.insert(QStringLiteral("LC_ALL"), QStringLiteral("C"));
+    m_paSubscriber->setProcessEnvironment(environment);
     connect(m_paSubscriber, &QProcess::readyReadStandardOutput, this, &SysBackend::handleVolumeEvent);
+    // It ends with the sound server, e.g. when PipeWire restarts.
+    connect(m_paSubscriber, qOverload<int, QProcess::ExitStatus>(&QProcess::finished), this, [this]() {
+        QTimer::singleShot(m_paSubscriberRestartMs, this, [this]() {
+            m_paSubscriber->start();
+            m_audioDebounceTimer->start();
+        });
+        m_paSubscriberRestartMs = qMin(m_paSubscriberRestartMs * 2, kSubscriberRestartMaximumMs);
+    });
 
     m_volumeQueryProcess = new QProcess(this);
     m_volumeQueryTimeoutTimer = new QTimer(this);
@@ -395,7 +412,7 @@ void SysBackend::setupAudio() {
         }
     });
 
-    m_paSubscriber->start("pactl", QStringList() << "subscribe");
+    m_paSubscriber->start();
     fetchCurrentVolume();
     fetchCurrentMicVolume();
     checkDefaultAudioDevice();
@@ -405,6 +422,7 @@ void SysBackend::handleVolumeEvent() {
     QByteArray output = m_paSubscriber->readAllStandardOutput();
 
     if (output.contains("sink") || output.contains("source") || output.contains("card") || output.contains("server")) {
+        m_paSubscriberRestartMs = kSubscriberRestartMs;
         if (m_audioDebounceTimer) m_audioDebounceTimer->start();
     }
 }
@@ -437,7 +455,7 @@ void SysBackend::handleVolumeQueryFinished(int exitCode, QProcess::ExitStatus ex
         const bool isMuted = output.contains("[MUTED]");
         const QString valStr = output.section(' ', 1, 1);
         bool ok = false;
-        const int volPercentage = static_cast<int>(valStr.toDouble(&ok) * 100);
+        const int volPercentage = qRound(valStr.toDouble(&ok) * 100);
         if (!ok) return;
 
         emit volumeChanged(volPercentage, isMuted);
@@ -454,7 +472,7 @@ void SysBackend::handleMicQueryFinished(int exitCode, QProcess::ExitStatus exitS
         const bool isMuted = output.contains(QStringLiteral("[MUTED]"));
         const QString valStr = output.section(QLatin1Char(' '), 1, 1);
         bool ok = false;
-        const int micPercentage = static_cast<int>(valStr.toDouble(&ok) * 100);
+        const int micPercentage = qRound(valStr.toDouble(&ok) * 100);
         if (!ok) return;
 
         emit micChanged(micPercentage, isMuted);
