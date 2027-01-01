@@ -22,6 +22,7 @@ class UserConfigBackend final : public QObject {
     Q_PROPERTY(QString heroFontFamily READ heroFontFamily NOTIFY heroFontFamilyChanged FINAL)
     Q_PROPERTY(QString timeFontFamily READ timeFontFamily NOTIFY timeFontFamilyChanged FINAL)
     Q_PROPERTY(QString clockFormat READ clockFormat NOTIFY clockFormatChanged FINAL)
+    Q_PROPERTY(bool clockSecondsEnabled READ clockSecondsEnabled NOTIFY clockSecondsEnabledChanged FINAL)
     Q_PROPERTY(QString tlpPermissionMode READ tlpPermissionMode NOTIFY tlpPermissionModeChanged FINAL)
     Q_PROPERTY(QString powerProfileDriver READ powerProfileDriver NOTIFY powerProfileDriverChanged FINAL)
 
@@ -84,6 +85,7 @@ public:
     QString heroFontFamily() const;
     QString timeFontFamily() const;
     QString clockFormat() const;
+    bool clockSecondsEnabled() const;
     QString tlpPermissionMode() const;
     QString powerProfileDriver() const;
     int dynamicIslandPrimaryButton() const;
@@ -143,6 +145,7 @@ signals:
     void heroFontFamilyChanged();
     void timeFontFamilyChanged();
     void clockFormatChanged();
+    void clockSecondsEnabledChanged();
     void tlpPermissionModeChanged();
     void powerProfileDriverChanged();
     void dynamicIslandPrimaryButtonChanged();
@@ -198,6 +201,7 @@ private:
     QString m_heroFontFamily = ShippedFonts::textFamily();
     QString m_timeFontFamily = ShippedFonts::textFamily();
     QString m_clockFormat = QStringLiteral("24");
+    bool m_clockSecondsEnabled = false;
     QString m_tlpPermissionMode = QStringLiteral("skip");
     QString m_powerProfileDriver = QStringLiteral("auto");
     int m_dynamicIslandPrimaryButton = 1;

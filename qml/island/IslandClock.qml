@@ -9,8 +9,13 @@ Item {
     height: 0
 
     property string currentTime: "00:00"
+    // currentTime, with seconds while showSeconds is on.
+    property string islandTime: "00:00"
     property string currentDateLabel: "Mon, Jan 01"
     property string clockFormat: "24"
+    property bool showSeconds: false
+    // Out of sight the clock ticks once a minute, whatever showSeconds says.
+    property bool inSight: true
 
     readonly property var monthNames: ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
     readonly property var dayNames: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
@@ -29,12 +34,20 @@ Item {
 
     function updateClock() {
         const now = new Date();
-        root.currentTime = Qt.formatTime(now, root.clockFormat === "24" ? "HH:mm" : "hh:mm ap");
+        const timeWith = seconds => Qt.formatTime(now, root.clockFormat === "24" ? "HH:mm" + seconds : "hh:mm" + seconds + " ap");
+        root.currentTime = timeWith("");
+        root.islandTime = timeWith(root.showSeconds ? ":ss" : "");
         root.currentDateLabel = root.formatDateLabel(now);
-        clockTimer.interval = (60 - now.getSeconds()) * 1000 - now.getMilliseconds();
+        const nextTick = root.showSeconds && root.inSight ? 1 : 60 - now.getSeconds();
+        clockTimer.interval = nextTick * 1000 - now.getMilliseconds();
     }
 
     onClockFormatChanged: updateClock()
+    onShowSecondsChanged: updateClock()
+    onInSightChanged: {
+        if (showSeconds)
+            updateClock();
+    }
 
     // The timer stands still during sleep.
     Connections {

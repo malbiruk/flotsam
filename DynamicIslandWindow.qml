@@ -1151,6 +1151,8 @@ PanelWindow {
     IslandClock {
         id: timeObj
         clockFormat: userConfig.clockFormat
+        showSeconds: userConfig.clockSecondsEnabled
+        inSight: restingLayer.visible && root.autoHideProgress > 0.001 && overlayRemap.exposed
     }
 
     // --- 灵动岛主容器与全局状态 ---
@@ -2586,7 +2588,8 @@ PanelWindow {
                 id: restingLayer
                 showCondition: islandContainer.islandState === "normal"
                 fades: !islandContainer.appearingFromHidden
-                timeText: timeObj.currentTime
+                timeText: timeObj.islandTime
+                showSeconds: userConfig.clockSecondsEnabled
                 timeFontFamily: root.timeFontFamily
                 textFontFamily: root.textFontFamily
                 iconFontFamily: root.iconFontFamily

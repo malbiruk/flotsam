@@ -245,6 +245,11 @@ QString UserConfigBackend::clockFormat() const
     return m_clockFormat;
 }
 
+bool UserConfigBackend::clockSecondsEnabled() const
+{
+    return m_clockSecondsEnabled;
+}
+
 QString UserConfigBackend::tlpPermissionMode() const
 {
     return m_tlpPermissionMode;
@@ -618,6 +623,7 @@ void UserConfigBackend::loadConfig()
     updateField(this, m_timeFontFamily, jsonString(configObject, QLatin1String("timeFontFamily"), ShippedFonts::textFamily()), &UserConfigBackend::timeFontFamilyChanged);
     const QString configuredClockFormat = jsonString(configObject, QLatin1String("clockFormat"), QStringLiteral("24"));
     updateField(this, m_clockFormat, configuredClockFormat == QLatin1String("12") ? QStringLiteral("12") : QStringLiteral("24"), &UserConfigBackend::clockFormatChanged);
+    updateField(this, m_clockSecondsEnabled, jsonBool(configObject, QLatin1String("clockSecondsEnabled"), false), &UserConfigBackend::clockSecondsEnabledChanged);
     updateField(this, m_tlpPermissionMode, jsonString(configObject, QLatin1String("tlpPermissionMode"), QStringLiteral("skip")), &UserConfigBackend::tlpPermissionModeChanged);
     updateField(this, m_powerProfileDriver, jsonString(configObject, QLatin1String("powerProfileDriver"), QStringLiteral("auto")), &UserConfigBackend::powerProfileDriverChanged);
     updateField(this, m_dynamicIslandPrimaryButton, jsonInt(configObject, QLatin1String("dynamicIslandPrimaryButton"), 1), &UserConfigBackend::dynamicIslandPrimaryButtonChanged);

@@ -10,6 +10,7 @@ Item {
     id: root
 
     property string timeText: ""
+    property bool showSeconds: false
     property string timeFontFamily: ""
     property string textFontFamily: ""
     property string iconFontFamily: ""
@@ -45,6 +46,16 @@ Item {
     readonly property real musicTextMaxWidth: Math.max(1, Math.min(480, roomLeftOfClock - centerSectionWidth / 2
         - edgePadding - coverSize - innerSpacing * 2 - cavaBars.implicitWidth))
     readonly property real bellWidth: 22
+
+    // With seconds, the time keeps its width and its characters their places. So kerning is off
+    // (some fonts pull "11" together), and in a font whose digits differ in width even with "tnum"
+    // each digit gets a cell as wide as the widest.
+    readonly property var digitWidths: {
+        digitMetrics.font; // advanceWidth() doesn't make the binding depend on it.
+        return Array.from("0123456789", digit => digitMetrics.advanceWidth(digit));
+    }
+    readonly property real widestDigit: Math.max(...digitWidths)
+    readonly property bool digitCells: showSeconds && Math.min(...digitWidths) < widestDigit
 
     readonly property real centerSectionWidth: Math.max(minimumCenterWidth, Math.ceil(timeMetrics.advanceWidth) + edgePadding * 2)
     readonly property real musicContentWidth: coverSize + innerSpacing + musicTitle.width + innerSpacing + cavaBars.implicitWidth
@@ -97,7 +108,13 @@ Item {
         font.weight: Font.Bold
         font.letterSpacing: -0.25
         font.features: ({ "tnum": 1 })
-        text: root.timeText
+        font.kerning: !root.showSeconds
+        text: root.digitCells ? root.timeText.replace(/\d/g, root.digitWidths.indexOf(root.widestDigit)) : root.timeText
+    }
+
+    FontMetrics {
+        id: digitMetrics
+        font: timeMetrics.font
     }
 
     Row {
@@ -175,19 +192,35 @@ Item {
         }
     }
 
-    Text {
-        x: root.centerX
-        width: root.centerSectionWidth
+    component TimeText: Text {
+        objectName: "time"
         anchors.verticalCenter: parent.verticalCenter
-        text: root.timeText
         textFormat: Text.PlainText
         color: StyleTokens.textPrimary
         horizontalAlignment: Text.AlignHCenter
-        font.pixelSize: root.textPixelSize + 1
-        font.family: root.timeFontFamily
-        font.weight: Font.Bold
-        font.letterSpacing: -0.25
-        font.features: ({ "tnum": 1 })
+        font: timeMetrics.font
+    }
+
+    TimeText {
+        x: root.centerX
+        width: root.centerSectionWidth
+        text: root.timeText
+        visible: !root.digitCells
+    }
+
+    Row {
+        x: root.centerX + (root.centerSectionWidth - width) / 2
+        anchors.verticalCenter: parent.verticalCenter
+
+        Repeater {
+            model: root.digitCells ? root.timeText.length : 0
+
+            TimeText {
+                required property int index
+                text: root.timeText.charAt(index)
+                width: text >= "0" && text <= "9" ? root.widestDigit : implicitWidth
+            }
+        }
     }
 
     Item {

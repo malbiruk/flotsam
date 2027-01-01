@@ -1,6 +1,8 @@
+#include <QFontDatabase>
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQuickItem>
+#include <QQuickWindow>
 #include <QtTest>
 
 #include <memory>
@@ -28,11 +30,24 @@ class RestingIslandTests : public QObject {
         return dot && dot->isVisible();
     }
 
+    // The time as it is drawn: each piece of text with its place and width.
+    static void drawnTime(QQuickItem *item, QString &text, QList<QPointF> &places)
+    {
+        for (QQuickItem *child : item->childItems()) {
+            if (child->objectName() == QLatin1String("time") && child->isVisible()) {
+                text += child->property("text").toString();
+                places << QPointF(child->mapToScene(QPointF()).x(), child->width());
+            }
+            drawnTime(child, text, places);
+        }
+    }
+
 private slots:
     void initTestCase()
     {
         m_engine.addImportPath(QStringLiteral(SOURCE_DIR "/tests/qml-stubs"));
         m_engine.addImportPath(QStringLiteral(BUILD_DIR));
+        QVERIFY(QFontDatabase::addApplicationFont(QStringLiteral(SOURCE_DIR "/fonts/Inter-Bold.ttf")) != -1);
     }
 
     void init()
@@ -83,6 +98,44 @@ private slots:
         const QString plain = icon->property("text").toString();
         m_layer->setProperty("doNotDisturb", true);
         QVERIFY(icon->property("text").toString() != plain);
+    }
+
+    void secondsMoveNothing_data()
+    {
+        QTest::addColumn<QString>("format");
+        QTest::newRow("24 hour") << QStringLiteral("HH:mm:ss");
+        QTest::newRow("12 hour") << QStringLiteral("hh:mm:ss ap");
+    }
+
+    // In every font of the machine: some kern "11", some have a narrow 1.
+    void secondsMoveNothing()
+    {
+        QFETCH(QString, format);
+        QQuickItem *layer = qobject_cast<QQuickItem *>(m_layer.get());
+        QQuickWindow window;
+        layer->setParentItem(window.contentItem());
+        window.show();
+        m_layer->setProperty("showSeconds", true);
+        m_layer->setProperty("minimumCenterWidth", 1);
+        for (const QString &family : QFontDatabase::families()) {
+            m_layer->setProperty("timeFontFamily", family);
+            qreal width = 0;
+            QList<QPointF> places;
+            for (const QTime time : {QTime(20, 48, 50), QTime(20, 48, 51), QTime(23, 11, 11), QTime(21, 17, 47), QTime(20, 0, 0)}) {
+                m_layer->setProperty("timeText", time.toString(format));
+                window.grabWindow(); // Lays the text out.
+                QString drawn;
+                QList<QPointF> drawnAt;
+                drawnTime(layer, drawn, drawnAt);
+                QCOMPARE(drawn, time.toString(format));
+                if (places.isEmpty()) {
+                    width = real("centerSectionWidth");
+                    places = drawnAt;
+                }
+                QVERIFY2(real("centerSectionWidth") == width, qPrintable(family));
+                QVERIFY2(drawnAt == places, qPrintable(family));
+            }
+        }
     }
 };
 

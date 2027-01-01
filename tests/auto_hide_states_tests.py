@@ -31,6 +31,8 @@ CASES = [
     ("no-source", {}, {}),
     ("always", {"islandAutoHideEnabled": True, "islandAutoHideKeepActivities": True, "islandBatteryMode": "never"}, {"COVER_SOURCE": "1"}),
     ("always-default", {"islandAutoHideEnabled": True}, {"COVER_SOURCE": "1"}),
+    # The seconds tick only while the resting island is on screen.
+    ("clock-in-sight", {"islandAutoHideEnabled": True, "clockSecondsEnabled": True}, {}),
     # The battery section alone holds the island, until a fullscreen window comes.
     ("always-battery", {"islandAutoHideEnabled": True, "islandAutoHideKeepActivities": True, "islandBatteryMode": "always"}, {"COVER_SOURCE": "1"}),
     # The mode changes from When covered to Always while a fullscreen window is reported.

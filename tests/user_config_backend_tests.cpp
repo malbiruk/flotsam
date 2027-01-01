@@ -436,6 +436,21 @@ private slots:
         QCOMPARE(runtime.islandEdge(), QStringLiteral("top"));
     }
 
+    void clockSecondsAreOffUnlessTrue() {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        qputenv("XDG_CONFIG_HOME", directory.path().toUtf8());
+        QVERIFY(writeConfig(directory.path(), "{\"clockFormat\": \"12\"}"));
+        UserConfigBackend runtime;
+        QCOMPARE(runtime.clockSecondsEnabled(), false);
+        QSignalSpy changed(&runtime, &UserConfigBackend::clockSecondsEnabledChanged);
+
+        QVERIFY(writeConfig(directory.path(), "{\"clockFormat\": \"12\", \"clockSecondsEnabled\": true}"));
+        runtime.reload();
+        QCOMPARE(runtime.clockSecondsEnabled(), true);
+        QCOMPARE(changed.count(), 1);
+    }
+
     void clipboardHistoryIsOnUnlessFalse() {
         QTemporaryDir directory;
         QVERIFY(directory.isValid());

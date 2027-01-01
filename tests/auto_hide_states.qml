@@ -132,6 +132,10 @@ ShellRoot {
         return find(watch().container);
     }
 
+    function clock() {
+        return Array.from(island.contentItem.children).find(item => item.islandTime !== undefined);
+    }
+
     // The island's system state, whose battery capacity the harness sets over the machine's own.
     function batteryState() {
         const find = item => item.lyricsCavaActive !== undefined ? item
@@ -876,6 +880,20 @@ ShellRoot {
             [100, () => { check(!shown(), "Stay off by default: music does not show the island"); touchEdge(); }],
             [50, () => check(shown(), "the screen edge shows the island")],
             [400, () => check(!shown(), "Stay off by default: hides after the delay, music or not")],
+        ],
+        "clock-in-sight": [
+            [300, () => { check(!clock().inSight, "hidden at start: the clock is out of sight"); touchEdge(); }],
+            [100, () => {
+                check(clock().inSight, "shown: in sight");
+                check(clock().showSeconds && resting().showSeconds && /^\d\d:\d\d:\d\d$/.test(resting().timeText),
+                    "the island shows seconds, " + resting().timeText);
+                remap().exposed = false;
+            }],
+            [0, () => { check(!clock().inSight, "the window not exposed: out of sight"); remap().exposed = true; }],
+            [0, () => { check(clock().inSight, "exposed: in sight again"); island.toggleControlCenterWindow(); }],
+            [400, () => { check(!clock().inSight, "the control center open: out of sight"); island.toggleControlCenterWindow(); }],
+            [700, () => { check(!clock().inSight, "hidden again: out of sight"); touchEdge(); }],
+            [100, () => check(clock().inSight, "shown again: in sight")],
         ],
         "always-battery": [
             [300, () => {

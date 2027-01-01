@@ -13,6 +13,10 @@ With Stay for Music and Battery on, the island stays while it shows music or the
 
 Notifications, volume and brightness, and open panels show above fullscreen windows. With Show over Fullscreen on, the resting island does too.
 
+## Clock
+
+Format sets 12 or 24 hours. With Seconds on, the island shows seconds too, and the screen is redrawn every second while the island is in view. Seconds is off by default. The control center always shows hours and minutes.
+
 ## Fonts and size
 
 flotsam ships Inter and the Nerd Fonts symbols font and uses them by default, whatever fonts the machine has. Text, Headings and Clock can be any installed

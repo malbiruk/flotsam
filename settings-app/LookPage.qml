@@ -83,6 +83,12 @@ PagePanel {
                 { label: "24 hour", value: "24" }
             ]
         }
+
+        SwitchRow {
+            title: "Seconds"
+            help: "Show seconds on the island. The screen is then redrawn every second."
+            keyName: "clockSecondsEnabled"
+        }
     }
 
     SectionCard {
