@@ -97,6 +97,11 @@ starts() {
   [[ "$(grep -c -e "--type text " -e "--type image " "$WATCHERS")" == "$1" ]] || fail "not $1 watchers: $(cat "$WATCHERS")"
 }
 
+# Ended. In a container whose first process collects nothing, an ended orphan stays as a zombie.
+gone() {
+  ! grep -qs '^State:.[^ZX]' "/proc/$1/status"
+}
+
 # The clipboard history that is turned off and on again at once finds the lock free and no old watcher.
 starts 2
 ! flock -n "$TMP_DIR/flotsam-clipboard.lock" true || fail "the running helper holds no lock"
@@ -104,7 +109,7 @@ kill "$helper"
 wait "$helper" || fail "the helper failed when it was ended"
 flock -n "$TMP_DIR/flotsam-clipboard.lock" true || fail "the lock is still held after the helper ended"
 while read -r pid _; do
-  ! kill -0 "$pid" 2>/dev/null || fail "a watcher outlived the helper"
+  gone "$pid" || fail "a watcher outlived the helper"
 done < "$WATCHERS"
 
 # A killed helper takes its watchers along, and the next one doesn't take them for the user's own.
@@ -114,7 +119,7 @@ kill -9 "$helper"
 wait "$helper" || true
 sleep 1
 while read -r pid _; do
-  ! kill -0 "$pid" 2>/dev/null || fail "a watcher outlived the killed helper"
+  gone "$pid" || fail "a watcher outlived the killed helper"
 done < "$WATCHERS"
 
 # What the user's own watcher records isn't recorded twice.
