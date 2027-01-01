@@ -9,7 +9,7 @@ FocusScope {
     signal clearAllRequested()
     signal closeRequested()
     signal notificationDismissRequested(var id)
-    signal notificationActivated(var id)
+    signal notificationActionTriggered(var id, string actionKey)
 
     focus: true
 
@@ -28,12 +28,13 @@ FocusScope {
     Component.onCompleted: notificationCenter.forceActiveFocus()
 
     property var notificationModel: null
+    property HoverHandler hoverTracker: null
     property string iconFontFamily: ShellFonts.iconFamily
     property string textFontFamily: userConfig.textFontFamily
     property string heroFontFamily: userConfig.heroFontFamily
 
     readonly property bool hasNotifications: notificationModel && notificationModel.count > 0
-    readonly property real contentHeight: 218
+    readonly property real contentHeight: notificationHistory.preferredHeight + 2 * verticalPadding
     readonly property real verticalPadding: 10
     readonly property real horizontalPadding: 22
 
@@ -56,13 +57,23 @@ FocusScope {
         iconFontFamily: notificationCenter.iconFontFamily
         textFontFamily: notificationCenter.textFontFamily
         heroFontFamily: notificationCenter.heroFontFamily
+        clickGuard: panelGuard
         onCloseRequested: notificationCenter.closeRequested()
         onNotificationDismissRequested: function(id) {
             notificationCenter.notificationDismissRequested(id);
         }
-        onNotificationActivated: function(id) {
-            notificationCenter.notificationActivated(id);
+        onNotificationActionTriggered: function(id, actionKey) {
+            notificationCenter.notificationActionTriggered(id, actionKey);
         }
+    }
+
+    NotificationClickGuard {
+        id: panelGuard
+
+        z: 200
+        anchors.fill: parent
+        hoverTracker: notificationCenter.hoverTracker
+        onClickedAgain: notificationHistory.toggleAgain()
     }
 
     Item {

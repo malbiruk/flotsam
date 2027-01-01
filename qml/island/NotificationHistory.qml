@@ -16,22 +16,72 @@ Item {
     property string iconFontFamily: ShellFonts.iconFamily
     property string textFontFamily: userConfig.textFontFamily
     property string heroFontFamily: userConfig.heroFontFamily
+    property NotificationClickGuard clickGuard: null
 
     signal closeRequested()
     signal notificationDismissRequested(var id)
-    signal notificationActivated(var id)
+    signal notificationActionTriggered(var id, string actionKey)
 
-    // A row inserted at the top shifts the cards under the pointer; a click right after is not for the card now there.
-    function justInserted() { return insertSettle.running; }
+    // The open card, by its notification's id: rows come and go above it.
+    property var expandedId: null
+    // What it needs beyond a closed card. Kept here: a card scrolled far away is destroyed.
+    property real expandedExtra: 0
+    // The card that a further click at rest toggles again.
+    property var toggledId: null
 
-    Timer {
-        id: insertSettle
-        interval: 400
+    // An app's update of the open card moves the ones below it.
+    onExpandedExtraChanged: clickGuard.moved()
+
+    function rowOf(id) {
+        for (let i = 0; i < itemCount; i++) {
+            if (notificationModel.get(i).id === id)
+                return i;
+        }
+        return -1;
+    }
+
+    function toggleAgain() {
+        const card = listView.itemAtIndex(rowOf(toggledId));
+        if (card && card.canToggle && shownHeight(card) > 0)
+            card.toggleByClick();
+    }
+
+    function shownHeight(card) {
+        return Math.min(card.y + card.height, listView.contentY + listView.height)
+            - Math.max(card.y, listView.contentY);
+    }
+
+    // Forgets the open card when its row is gone, else keeps it in view, unless it was scrolled away.
+    function followOpenCard() {
+        const row = rowOf(expandedId);
+        if (row === -1) {
+            expandedId = null;
+            return;
+        }
+        listView.forceLayout();
+        const card = listView.itemAtIndex(row);
+        if (card && shownHeight(card) > 0)
+            listView.positionViewAtIndex(row, ListView.Contain);
     }
 
     Connections {
         target: root.notificationModel
-        function onRowsInserted() { insertSettle.restart(); }
+        function onRowsInserted() {
+            root.clickGuard.moved();
+            followLater.restart();
+        }
+        function onRowsRemoved() {
+            root.clickGuard.moved();
+            followLater.restart();
+        }
+    }
+
+    // Later: an update can remove a row and insert it again, and the card and the panel change
+    // their heights one after the other.
+    Timer {
+        id: followLater
+        interval: 0
+        onTriggered: root.followOpenCard()
     }
 
     readonly property real headerHeight: 28
@@ -40,14 +90,18 @@ Item {
     readonly property real cardRadius: 10
     readonly property real cardGap: 7
     readonly property int maxVisibleItems: 3
+    readonly property real restingListHeight: maxVisibleItems * cardHeight + (maxVisibleItems - 1) * cardGap
+    // With it the panel is 420 high.
+    readonly property real maximumListHeight: 363
     readonly property int itemCount: notificationModel ? notificationModel.count : 0
     readonly property bool hasNotifications: itemCount > 0
     readonly property real rawListContentHeight: hasNotifications
         ? itemCount * cardHeight + (itemCount - 1) * cardGap
         : 0
-    readonly property real listContentHeight: Math.min(
-        rawListContentHeight,
-        maxVisibleItems * cardHeight + (maxVisibleItems - 1) * cardGap
+    readonly property real listContentHeight: Math.min(rawListContentHeight, restingListHeight)
+    readonly property real preferredHeight: headerHeight + listTopGap + Math.min(
+        maximumListHeight,
+        Math.max(restingListHeight, listContentHeight + (expandedId !== null ? expandedExtra : 0))
     )
 
     Item {
@@ -146,8 +200,18 @@ Item {
             boundsBehavior: Flickable.StopAtBounds
             model: root.notificationModel
             currentIndex: -1
+            onHeightChanged: followLater.restart()
             focus: true
             spacing: root.cardGap
+
+            // The card a key acts on. One that hardly shows is only brought into view.
+            function chosenCard() {
+                if (currentItem && root.shownHeight(currentItem) < root.cardHeight / 2) {
+                    positionViewAtIndex(currentIndex, ListView.Contain);
+                    return null;
+                }
+                return currentItem;
+            }
 
             Keys.onPressed: function(event) {
                 if (event.key === Qt.Key_Down || event.key === Qt.Key_J) {
@@ -163,20 +227,12 @@ Item {
                     }
                     event.accepted = true;
                 } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
-                    if (currentIndex >= 0 && currentIndex < count) {
-                        const item = model.get(currentIndex);
-                        if (item && item.id !== undefined && NotificationText.openAction(item.actions) !== null) {
-                            root.notificationActivated(item.id);
-                        }
-                    }
+                    if (!event.isAutoRepeat)
+                        chosenCard()?.enter();
                     event.accepted = true;
                 } else if (event.key === Qt.Key_Delete) {
-                    if (currentIndex >= 0 && currentIndex < count) {
-                        const item = model.get(currentIndex);
-                        if (item && item.id !== undefined) {
-                            root.notificationDismissRequested(item.id);
-                        }
-                    }
+                    if (!event.isAutoRepeat && chosenCard())
+                        root.notificationDismissRequested(model.get(currentIndex).id);
                     event.accepted = true;
                 }
             }
@@ -226,8 +282,30 @@ Item {
                 id: delegateItem
 
                 width: listView.width
-                height: root.cardHeight
-                scale: cardMouse.pressed ? 0.98 : 1.0
+                height: expanded ? openHeight : root.cardHeight
+                clip: expanded
+                onHeightChanged: {
+                    if (expanded)
+                        followLater.restart();
+                }
+                readonly property bool pressed: cardMouse.pressed && canToggle
+                scale: pressed ? 0.98 : 1.0
+
+                // As the panel, so they grow together.
+                Behavior on height {
+                    NumberAnimation {
+                        duration: 170
+                        easing.type: Easing.OutQuint
+                    }
+                }
+
+                Binding {
+                    when: delegateItem.expanded
+                    target: root
+                    property: "expandedExtra"
+                    value: delegateItem.openHeight - root.cardHeight
+                    restoreMode: Binding.RestoreNone
+                }
 
                 HoverHandler {
                     id: cardHover
@@ -278,15 +356,50 @@ Item {
                     return "";
                 }
                 readonly property bool isCritical: model.urgency === 2
-                readonly property var openAction: NotificationText.openAction(model.actions)
+                readonly property var appActions: NotificationText.appActions(model.actions)
+                readonly property var openAction: NotificationText.openAction(appActions)
                 readonly property bool canOpen: openAction !== null
-                readonly property real openReserve: openButton.visible ? openButton.width + 8 : 0
+                // Under the pointer, or chosen with a key or a finger.
+                readonly property bool chosen: cardHover.hovered || (index >= 0 && listView.currentIndex === index)
+                readonly property real buttonsReserve: 20 + (canOpen ? openButton.width + 6 : 0)
+                readonly property real textReserve: chosen ? buttonsReserve : 0
+
+                readonly property bool expanded: root.expandedId !== null && root.expandedId === model.id
+                readonly property real openHeight: Math.max(root.cardHeight,
+                    Math.min(root.maximumListHeight, details.y + details.implicitHeight + 10))
+                // Whether the closed card, with its buttons showing, leaves something out.
+                readonly property bool hasMore: titleLine.implicitWidth > closedTexts.width - buttonsReserve
+                    || bodyLine.implicitWidth > closedTexts.width - buttonsReserve
+                    || NotificationText.hasBreaksOrLinks(bodyText)
+                    || appActions.some(action => action.id !== "default")
+                readonly property bool canToggle: expanded || hasMore
+
+                function toggle() {
+                    root.toggledId = model.id;
+                    root.expandedId = expanded ? null : model.id;
+                }
+
+                function toggleByClick() {
+                    toggle();
+                    root.clickGuard.toggled();
+                }
+
+                function enter() {
+                    if (expanded ? !canOpen : hasMore) {
+                        toggle();
+                        root.clickGuard.moved();
+                        // The pointer rests on something else.
+                        root.clickGuard.resting = false;
+                    } else if (canOpen) {
+                        root.notificationActionTriggered(model.id, "default");
+                    }
+                }
 
                 MatteSurface {
                     anchors.fill: parent
                     radius: root.cardRadius
-                    hovered: cardHover.hovered || (index >= 0 && listView.currentIndex === index)
-                    pressed: cardMouse.pressed
+                    hovered: delegateItem.chosen
+                    pressed: delegateItem.pressed
                 }
 
                 Rectangle {
@@ -298,11 +411,14 @@ Item {
                 }
 
                 Row {
-                    anchors.fill: parent
+                    id: head
+                    anchors.top: parent.top
+                    anchors.left: parent.left
+                    anchors.right: parent.right
                     anchors.leftMargin: 12
                     anchors.rightMargin: 12
                     anchors.topMargin: 4
-                    anchors.bottomMargin: 4
+                    height: root.cardHeight - 8
                     spacing: 10
 
                     // Circular App icon or avatar
@@ -394,13 +510,16 @@ Item {
 
                     // Content text
                     Item {
+                        id: closedTexts
                         width: parent.width - 28 - parent.spacing
                         height: parent.height
+                        visible: !delegateItem.expanded
 
                         Text {
+                            id: titleLine
                             anchors.top: parent.top
                             anchors.topMargin: delegateItem.bodyText !== "" ? 1 : 8
-                            width: parent.width - delegateItem.openReserve
+                            width: parent.width - delegateItem.textReserve
                             height: 18
                             text: (model.count && model.count > 1) ? (delegateItem.titleText + "  (" + model.count + ")") : delegateItem.titleText
                             textFormat: Text.PlainText
@@ -413,10 +532,11 @@ Item {
                         }
 
                         Text {
+                            id: bodyLine
                             visible: delegateItem.bodyText !== ""
                             anchors.bottom: parent.bottom
                             anchors.bottomMargin: 2
-                            width: parent.width - delegateItem.openReserve
+                            width: parent.width - delegateItem.textReserve
                             height: 16
                             text: NotificationText.oneLine(delegateItem.bodyText)
                             textFormat: Text.PlainText
@@ -435,23 +555,62 @@ Item {
 
                     anchors.fill: parent
                     hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: if (!root.justInserted()) root.notificationDismissRequested(model.id)
+                    cursorShape: delegateItem.canToggle ? Qt.PointingHandCursor : Qt.ArrowCursor
+                    onClicked: (mouse) => {
+                        if (delegateItem.canToggle) {
+                            delegateItem.toggleByClick();
+                        } else if (mouse.source !== Qt.MouseEventNotSynthesized) {
+                            // A finger has no hover: its tap shows the card's buttons.
+                            listView.currentIndex = index;
+                            root.clickGuard.moved();
+                        }
+                    }
+                }
+
+                Loader {
+                    id: details
+                    active: delegateItem.expanded
+                    x: head.x + 28 + head.spacing
+                    // Its title is where the closed one was.
+                    y: head.y + titleLine.y + (titleLine.height - titleLine.contentHeight) / 2
+                    width: parent.width - x - 32
+                    // Its final height, so nothing in it moves while the card grows.
+                    height: delegateItem.openHeight - y - 10
+                    sourceComponent: NotificationDetails {
+                        title: titleLine.text
+                        body: delegateItem.bodyText
+                        actions: delegateItem.appActions
+                        textFontFamily: root.textFontFamily
+                        textTakesClicks: true
+                        onActionTriggered: (actionKey) => root.notificationActionTriggered(model.id, actionKey)
+                        onTextClicked: delegateItem.toggleByClick()
+                        onLinkOpened: root.closeRequested()
+                    }
+                }
+
+                NotificationDismissButton {
+                    id: dismissButton
+                    objectName: "dismissButton"
+
+                    visible: delegateItem.expanded || delegateItem.chosen
+                    anchors.right: parent.right
+                    anchors.rightMargin: 4
+                    anchors.verticalCenter: head.verticalCenter
+                    onClicked: root.notificationDismissRequested(model.id)
                 }
 
                 NotificationActionButton {
                     id: openButton
                     objectName: "openButton"
 
-                    visible: delegateItem.canOpen
-                        && (cardHover.hovered || (index >= 0 && listView.currentIndex === index))
-                    anchors.right: parent.right
-                    anchors.rightMargin: 12
-                    anchors.verticalCenter: parent.verticalCenter
+                    visible: delegateItem.canOpen && delegateItem.chosen && !delegateItem.expanded
+                    anchors.right: dismissButton.left
+                    anchors.rightMargin: 2
+                    anchors.verticalCenter: head.verticalCenter
                     height: 22
                     label: delegateItem.canOpen ? NotificationText.actionLabel(delegateItem.openAction) : ""
                     textFontFamily: root.textFontFamily
-                    onClicked: if (!root.justInserted()) root.notificationActivated(model.id)
+                    onClicked: root.notificationActionTriggered(model.id, "default")
                 }
             }
         }

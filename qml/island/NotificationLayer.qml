@@ -23,6 +23,7 @@ Item {
     property bool expanded: false
     // The widest the popup may be on its screen.
     property real availableWidth: expandedMaximumWidth
+    property HoverHandler hoverTracker: null
     property var configSource: null
     readonly property var activeConfig: configSource || userConfig
     property string iconFontFamily: ShellFonts.iconFamily
@@ -33,6 +34,13 @@ Item {
     signal actionTriggered(string actionKey)
     signal closeRequested()
     signal dismissRequested()
+
+    onExpansionToggleRequested: clickGuard.toggled()
+    // Another notification under the pointer: a click just now was for what was there before.
+    onNotificationIdChanged: {
+        clickGuard.moved();
+        clickGuard.resting = false;
+    }
 
     focus: true
     Keys.onEscapePressed: function(event) {
@@ -51,8 +59,11 @@ Item {
                     return;
                 if (root.expanded || root.actionsFit)
                     root.actionTriggered(root.effectiveActions[0].id);
-                else
+                else {
                     root.expansionToggleRequested();
+                    // The pointer rests on something else.
+                    clickGuard.resting = false;
+                }
             }
         }
     }
@@ -171,17 +182,7 @@ Item {
     readonly property bool hasImageAttachment: imagePath !== "" && (imagePath.startsWith("/") || imagePath.startsWith("file://") || imagePath.startsWith("image://")) && imagePath !== resolvedSenderAvatar
 
     // --- Actions Handling ---
-    readonly property var filteredActions: {
-        if (!actions || actions.length === 0) return [];
-        const result = [];
-        for (let i = 0; i < actions.length; i++) {
-            const a = actions[i];
-            if (NotificationText.isSettingsAction(a))
-                continue;
-            result.push(a);
-        }
-        return result;
-    }
+    readonly property var filteredActions: NotificationText.appActions(actions)
 
     readonly property bool hasActions: filteredActions.length > 0
     readonly property var effectiveActions: filteredActions
@@ -250,7 +251,7 @@ Item {
     readonly property real expandedContentWidth: Math.min(expandedMaximumWidth, availableWidth) - horizontalPadding * 2
     readonly property real expandedPreferredHeight: Math.max(
         130,
-        Math.min(420, expandedColumn.implicitHeight + (hasEffectiveActions ? expandedActionBar.implicitHeight + 18 : 0) + 48 + expandedVerticalPadding * 2)
+        Math.min(420, details.implicitHeight + 48 + expandedVerticalPadding * 2)
     )
 
     readonly property real preferredWidth: expanded ? expandedPreferredWidth : compactPreferredWidth
@@ -617,11 +618,11 @@ Item {
     // =========================================================================
     Item {
         id: expandedView
-        anchors.fill: parent
-        anchors.leftMargin: horizontalPadding
-        anchors.rightMargin: horizontalPadding
-        anchors.topMargin: expandedVerticalPadding
-        anchors.bottomMargin: expandedVerticalPadding
+        // As large as the open popup, so nothing in it moves while that grows.
+        x: horizontalPadding
+        y: expandedVerticalPadding
+        width: root.expandedContentWidth
+        height: root.expandedPreferredHeight - expandedVerticalPadding * 2
         visible: root.expanded
 
         ColumnLayout {
@@ -745,6 +746,7 @@ Item {
                 Item {
                     Layout.preferredWidth: 18
                     Layout.preferredHeight: 28
+                    Layout.rightMargin: -4
                     Layout.alignment: Qt.AlignVCenter
 
                     Text {
@@ -765,6 +767,13 @@ Item {
                         onClicked: root.expansionToggleRequested()
                     }
                 }
+
+                // Near the edge, so it covers less of where the small popup's arrow was: a second click may come there.
+                NotificationDismissButton {
+                    Layout.rightMargin: 3 - horizontalPadding
+                    Layout.alignment: Qt.AlignVCenter
+                    onClicked: root.dismissRequested()
+                }
             }
 
             // Divider Line
@@ -774,184 +783,121 @@ Item {
                 color: StyleTokens.withAlpha(StyleTokens.textPrimary, 0.08)
             }
 
-            // --- Scrollable Body Content ---
-            Flickable {
-                id: expandedFlickable
+            NotificationDetails {
+                id: details
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                clip: true
-                boundsBehavior: Flickable.StopAtBounds
-                contentWidth: width
-                contentHeight: expandedColumn.implicitHeight
-                interactive: contentHeight > height
+                title: root.displayTitle
+                body: root.displayBody
+                actions: root.effectiveActions
+                textFontFamily: root.textFontFamily
+                onActionTriggered: (actionKey) => root.actionTriggered(actionKey)
 
-                Column {
-                    id: expandedColumn
-                    width: expandedFlickable.width
-                    spacing: 8
+                // --- Dedicated OTP Banner Card ---
+                Rectangle {
+                    visible: root.hasOtp
+                    width: parent.width
+                    height: 52
+                    radius: 10
+                    color: root.otpCopied ? StyleTokens.withAlpha(StyleTokens.success, 0.16) : StyleTokens.withAlpha(StyleTokens.accent, 0.12)
+                    border.color: root.otpCopied ? StyleTokens.success : StyleTokens.withAlpha(StyleTokens.accent, 0.4)
+                    border.width: 1
 
-                    // Title / Summary
-                    Text {
-                        textFormat: Text.PlainText
-                        id: expandedSummaryText
-                        width: parent.width
-                        text: root.displayTitle
-                        color: StyleTokens.textPrimaryBright
-                        font.pixelSize: 14
-                        font.family: root.textFontFamily
-                        font.weight: Font.Bold
-                        font.letterSpacing: -0.1
-                        wrapMode: Text.WordWrap
-                    }
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 14
+                        anchors.rightMargin: 12
+                        spacing: 12
 
-                    // Full Body
-                    Text {
-                        id: expandedBodyText
-                        visible: root.displayBody !== ""
-                        width: parent.width
-                        // Line breaks kept; http(s) links clickable, opened scoped.
-                        text: NotificationText.toStyledText(root.displayBody)
-                        textFormat: Text.StyledText
-                        linkColor: StyleTokens.accent
-                        onLinkActivated: function(link) {
-                            if (/^https?:\/\//i.test(link))
-                                SystemServices.launchDetached(["xdg-open", link]);
-                        }
-                        color: StyleTokens.textSecondary
-                        font.pixelSize: 12
-                        font.family: root.textFontFamily
-                        font.weight: Font.Normal
-                        lineHeight: 1.2
-                        wrapMode: Text.WordWrap
-                    }
+                        Column {
+                            Layout.fillWidth: true
+                            Layout.alignment: Qt.AlignVCenter
+                            spacing: 1
 
-                    // --- Dedicated OTP Banner Card ---
-                    Rectangle {
-                        visible: root.hasOtp
-                        width: parent.width
-                        height: 52
-                        radius: 10
-                        color: root.otpCopied ? StyleTokens.withAlpha(StyleTokens.success, 0.16) : StyleTokens.withAlpha(StyleTokens.accent, 0.12)
-                        border.color: root.otpCopied ? StyleTokens.success : StyleTokens.withAlpha(StyleTokens.accent, 0.4)
-                        border.width: 1
-
-                        RowLayout {
-                            anchors.fill: parent
-                            anchors.leftMargin: 14
-                            anchors.rightMargin: 12
-                            spacing: 12
-
-                            Column {
-                                Layout.fillWidth: true
-                                Layout.alignment: Qt.AlignVCenter
-                                spacing: 1
-
-                                Text {
-                                    textFormat: Text.PlainText
-                                    text: root.extractedOtp
-                                    color: StyleTokens.textPrimaryBright
-                                    font.pixelSize: 17
-                                    font.family: root.heroFontFamily || root.textFontFamily
-                                    font.weight: Font.Bold
-                                    font.letterSpacing: 2
-                                }
-
-                                Text {
-                                    textFormat: Text.PlainText
-                                    text: root.otpCopied ? "✓ Copied to clipboard!" : "Verification code detected"
-                                    color: root.otpCopied ? StyleTokens.success : StyleTokens.textMuted
-                                    font.pixelSize: 11
-                                    font.family: root.textFontFamily
-                                }
+                            Text {
+                                textFormat: Text.PlainText
+                                text: root.extractedOtp
+                                color: StyleTokens.textPrimaryBright
+                                font.pixelSize: 17
+                                font.family: root.heroFontFamily || root.textFontFamily
+                                font.weight: Font.Bold
+                                font.letterSpacing: 2
                             }
 
-                            Rectangle {
-                                Layout.preferredHeight: 28
-                                Layout.preferredWidth: otpCardBtnText.implicitWidth + 20
-                                radius: 14
-                                color: root.otpCopied
-                                    ? StyleTokens.success
-                                    : (otpCardMouse.containsMouse ? StyleTokens.accent : StyleTokens.accentSoft)
-                                border.color: root.otpCopied ? StyleTokens.success : StyleTokens.withAlpha(StyleTokens.accent, 0.6)
-                                border.width: 1
-
-                                Text {
-                                    textFormat: Text.PlainText
-                                    id: otpCardBtnText
-                                    anchors.centerIn: parent
-                                    text: root.otpCopied ? "Copied" : "Copy Code"
-                                    color: root.otpCopied ? StyleTokens.textPrimaryBright : StyleTokens.textOnAccent
-                                    font.pixelSize: 11
-                                    font.family: root.textFontFamily
-                                    font.weight: Font.Bold
-                                }
-
-                                MouseArea {
-                                    id: otpCardMouse
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: root.copyOtpToClipboard()
-                                }
+                            Text {
+                                textFormat: Text.PlainText
+                                text: root.otpCopied ? "✓ Copied to clipboard!" : "Verification code detected"
+                                color: root.otpCopied ? StyleTokens.success : StyleTokens.textMuted
+                                font.pixelSize: 11
+                                font.family: root.textFontFamily
                             }
                         }
 
-                        MouseArea {
-                            anchors.fill: parent
-                            z: -1
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: root.copyOtpToClipboard()
+                        Rectangle {
+                            Layout.preferredHeight: 28
+                            Layout.preferredWidth: otpCardBtnText.implicitWidth + 20
+                            radius: 14
+                            color: root.otpCopied
+                                ? StyleTokens.success
+                                : (otpCardMouse.containsMouse ? StyleTokens.accent : StyleTokens.accentSoft)
+                            border.color: root.otpCopied ? StyleTokens.success : StyleTokens.withAlpha(StyleTokens.accent, 0.6)
+                            border.width: 1
+
+                            Text {
+                                textFormat: Text.PlainText
+                                id: otpCardBtnText
+                                anchors.centerIn: parent
+                                text: root.otpCopied ? "Copied" : "Copy Code"
+                                color: root.otpCopied ? StyleTokens.textPrimaryBright : StyleTokens.textOnAccent
+                                font.pixelSize: 11
+                                font.family: root.textFontFamily
+                                font.weight: Font.Bold
+                            }
+
+                            MouseArea {
+                                id: otpCardMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: root.copyOtpToClipboard()
+                            }
                         }
                     }
 
-                    // --- Image Attachment Preview ---
-                    Rectangle {
-                        visible: root.hasImageAttachment && imageAttachment.status !== Image.Error
-                        width: Math.min(parent.width, 220)
-                        height: visible ? 100 : 0
-                        radius: 8
-                        color: StyleTokens.clearBlack
-                        clip: true
-
-                        Image {
-                            id: imageAttachment
-                            anchors.fill: parent
-                            source: root.imagePath
-                            fillMode: Image.PreserveAspectCrop
-                            asynchronous: true
-                            sourceSize: Qt.size(440, 200)
-                        }
-                    }
-                }
-            }
-
-            // --- Bottom Action Bar ---
-            Flow {
-                id: expandedActionBar
-                Layout.fillWidth: true
-                // The open popup's own width, so the rows don't change while it opens.
-                Layout.minimumWidth: root.expandedContentWidth
-                spacing: 8
-                visible: root.hasEffectiveActions
-
-                Repeater {
-                    model: root.effectiveActions
-                    delegate: NotificationActionButton {
-                        height: 30
-                        label: NotificationText.actionLabel(modelData)
-                        maximumLabelWidth: expandedActionBar.width - 18
-                        textFontFamily: root.textFontFamily
-                        onClicked: root.actionTriggered(modelData.id)
+                    MouseArea {
+                        anchors.fill: parent
+                        z: -1
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.copyOtpToClipboard()
                     }
                 }
 
-                NotificationActionButton {
-                    height: 30
-                    label: "Dismiss"
-                    textFontFamily: root.textFontFamily
-                    onClicked: root.dismissRequested()
+                // --- Image Attachment Preview ---
+                Rectangle {
+                    visible: root.hasImageAttachment && imageAttachment.status !== Image.Error
+                    width: Math.min(parent.width, 220)
+                    height: visible ? 100 : 0
+                    radius: 8
+                    color: StyleTokens.clearBlack
+                    clip: true
+
+                    Image {
+                        id: imageAttachment
+                        anchors.fill: parent
+                        source: root.imagePath
+                        fillMode: Image.PreserveAspectCrop
+                        asynchronous: true
+                        sourceSize: Qt.size(440, 200)
+                    }
                 }
             }
         }
+    }
+
+    NotificationClickGuard {
+        id: clickGuard
+        anchors.fill: parent
+        hoverTracker: root.hoverTracker
+        onClickedAgain: root.expansionToggleRequested()
     }
 }

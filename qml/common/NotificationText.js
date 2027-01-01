@@ -179,6 +179,11 @@ function toStyledText(value) {
     return result.replace(/\n/g, "<br>");
 }
 
+// Whether a plain body shows more than one line or a link as StyledText.
+function hasBreaksOrLinks(value) {
+    return /<(br|a )/.test(toStyledText(value));
+}
+
 // Normalizes a notification record (from the daemon or flotsam itself) for the list and the popups.
 function normalizeNotification(raw) {
     const actions = [];
@@ -213,18 +218,23 @@ function isSettingsAction(action) {
     return id === "settings" || id === "app-settings" || label === "settings" || label === "configure";
 }
 
-// The action a notification's Open button runs: the one with id "default", unless it is a
-// settings action. Takes undefined, an array or a ListModel.
-function openAction(actions) {
-    if (!actions)
-        return null;
-    const count = actions.count !== undefined ? actions.count : actions.length;
+// An app's actions without its settings ones, as [{id, text}]. Takes undefined, an array or a
+// ListModel, whose rows are copied: an update of the notification destroys them.
+function appActions(actions) {
+    const result = [];
+    const count = !actions ? 0 : actions.count !== undefined ? actions.count : actions.length;
     for (let i = 0; i < count; i++) {
         const action = actions.get !== undefined ? actions.get(i) : actions[i];
-        if (action && action.id === "default" && !isSettingsAction(action))
-            return action;
+        if (action && !isSettingsAction(action))
+            result.push({ id: action.id, text: action.text });
     }
-    return null;
+    return result;
+}
+
+// The action a notification's Open button runs: the one with id "default", unless it is a
+// settings action. Takes what appActions takes.
+function openAction(actions) {
+    return appActions(actions).find(action => action.id === "default") || null;
 }
 
 // What an action's button says: the app's own label on one line.

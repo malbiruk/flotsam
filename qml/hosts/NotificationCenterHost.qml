@@ -7,6 +7,7 @@ NotificationCenterLayer {
     required property var island
 
     notificationModel: host.notificationLog
+    hoverTracker: island.hoverTracker
     iconFontFamily: host.iconFontFamily
     textFontFamily: host.textFontFamily
     heroFontFamily: host.heroFontFamily
@@ -21,8 +22,8 @@ NotificationCenterLayer {
     onNotificationDismissRequested: function(id) {
         host.dismissNotification(id);
     }
-    onNotificationActivated: function(id) {
-        host.activateNotification({ id: id }, true);
+    onNotificationActionTriggered: function(id, actionKey) {
+        host.activateNotification(id, actionKey);
         island.smartRestoreState();
     }
     onCloseRequested: island.smartRestoreState()

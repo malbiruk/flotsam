@@ -199,7 +199,7 @@ ShellRoot {
         secondIsland.active = true;
         check(secondIsland.item && Registry.watches.length === 2, "a second island");
         // As shell.qml: every island gets each notification.
-        const windows = { forEachWindow: callback => islands().forEach(callback), notificationIsResident: id => true };
+        const windows = { forEachWindow: callback => islands().forEach(callback) };
         islands().forEach(window => window.shellRootController = windows);
     }
 
@@ -2124,12 +2124,11 @@ ShellRoot {
                 test.mark = test.recording.changes.length;
                 island.toggleControlCenterWindow();
                 checkNothingAfter("closed by its app during the control center");
-                // As shell.qml for a resident notification, which opening leaves in place.
-                island.shellRootController = { notificationIsResident: id => true };
+                island.shellRootController = null;
                 island.toggleControlCenterWindow();
                 notifyUrgent(9, "Low tide");
-                island.activateNotification({ id: 9 }, true);
-                check(historyHas(9), "a resident notification opened from the list: still in the list");
+                island.activateNotification(9, "default");
+                check(historyHas(9), "opened from the list: still in the list until its app closes it");
                 test.mark = test.recording.changes.length;
                 island.toggleControlCenterWindow();
                 checkNothingAfter("opened from the list during the control center");
@@ -2368,7 +2367,7 @@ ShellRoot {
             [300, () => {
                 const ran = [];
                 island.shellRootController = {
-                    invokeNotificationAction: (id, key) => ran.push(key) > 0,
+                    invokeNotificationAction: (id, key) => ran.push(key),
                     dismissNotification: id => ran.push("nothing")
                 };
                 notify(0);

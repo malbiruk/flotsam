@@ -129,6 +129,31 @@ private slots:
         QVERIFY(function.call({QJSValue(QJSValue::UndefinedValue)}).isNull());
     }
 
+    void appActionsAreAllButTheSettingsOnes_data()
+    {
+        QTest::addColumn<QString>("actions");
+        QTest::addColumn<QString>("expected");
+        QTest::newRow("undefined") << "undefined" << "[]";
+        QTest::newRow("null") << "null" << "[]";
+        QTest::newRow("none") << "[]" << "[]";
+        QTest::newRow("array") << "[{id: 'default', text: ''}, {id: 'mute', text: 'Mute', icon: 'bell'}]"
+                               << R"([{"id":"default","text":""},{"id":"mute","text":"Mute"}])";
+        QTest::newRow("settings left out")
+            << "[{id: 'settings', text: 'Notifications'}, {id: 'App-Settings', text: 'Options'}, {id: 'mute', text: 'Mute'},"
+               " {id: 'default', text: 'Settings'}, {id: 'prefs', text: 'Configure'}]"
+            << R"([{"id":"mute","text":"Mute"}])";
+        QTest::newRow("list model") << "{count: 2, get: i => [{id: 'yes', text: 'Yes'}, {id: 'settings', text: 'Settings'}][i]}"
+                                    << R"([{"id":"yes","text":"Yes"}])";
+    }
+
+    void appActionsAreAllButTheSettingsOnes()
+    {
+        QFETCH(QString, actions);
+        const QJSValue result = m_engine.evaluate(QStringLiteral("JSON.stringify(appActions(%1))").arg(actions));
+        QVERIFY2(!result.isError(), qPrintable(result.toString()));
+        QTEST(result.toString(), "expected");
+    }
+
     void anActionIsLabelledAsSent_data()
     {
         QTest::addColumn<QString>("id");

@@ -792,23 +792,12 @@ PanelWindow {
             islandContainer.removeNotificationById(id);
     }
 
-    // The action runs shortly after, once the app has its activation token (see shell.qml).
-    function invokeNotificationAction(id, actionKey) {
-        return !!(shellRootController && shellRootController.invokeNotificationAction
-            && shellRootController.invokeNotificationAction(id, actionKey, islandContainer.Window.window));
-    }
-
-    // The Open pill and history clicks: run the app's default action (if it has one; invoking
-    // closes a non-resident notification, and its activation token lets the app raise its
-    // window). `details` is captured by the caller beforehand, because the popup may be cleared
-    // in the meantime.
-    function activateNotification(details, dismissAfter) {
-        const invoked = root.invokeNotificationAction(details.id, "default");
-        const resident = !!(shellRootController && shellRootController.notificationIsResident
-            && shellRootController.notificationIsResident(details.id));
-        if (dismissAfter && !invoked && !resident)
-            root.dismissNotification(details.id);
-        root.closePopupEverywhere(details.id);
+    // The action runs shortly after, once the app has its activation token (see shell.qml),
+    // and closes a non-resident notification.
+    function activateNotification(id, actionKey) {
+        if (shellRootController && shellRootController.invokeNotificationAction)
+            shellRootController.invokeNotificationAction(id, actionKey, islandContainer.Window.window);
+        root.closePopupEverywhere(id);
     }
 
     // Opened, read or closed by hand on one screen, a popup closes on every screen, held ones too.
@@ -1271,6 +1260,8 @@ PanelWindow {
                 root.shellRootController.markNotificationsRead();
             notificationListWasOpen = listOpen;
         }
+
+        readonly property alias hoverTracker: islandHoverTracker
 
         // Pointer position over the whole layer surface. Hover-collapse uses it instead of
         // capsuleMouseArea.containsMouse, which turns false whenever the pointer is over
@@ -1924,15 +1915,6 @@ PanelWindow {
             notificationImagePath = record.imagePath;
             notificationUrgency = record.urgency;
             notificationExpireTimeoutMs = record.expireTimeoutMs;
-        }
-
-        function notificationDetails() {
-            return {
-                id: notificationId,
-                appName: notificationAppName,
-                summary: notificationSummary,
-                body: notificationBody
-            };
         }
 
         // replaces_id update: refresh the popup if it shows this notification or is held with it.
@@ -2760,6 +2742,7 @@ PanelWindow {
                         urgency: islandContainer.notificationUrgency
                         expanded: islandContainer.notificationExpanded
                         availableWidth: root.width - 48
+                        hoverTracker: islandHoverTracker
                         iconText: root.notificationStatusIcon
                         iconFontFamily: root.iconFontFamily
                         textFontFamily: root.textFontFamily
@@ -2769,16 +2752,7 @@ PanelWindow {
                             islandContainer.suppressCapsuleClick();
                             islandContainer.toggleNotificationExpansionIfNeeded();
                         }
-                        onActionTriggered: function(actionKey) {
-                            // Capture first: invoke() may close the notification and clear the popup.
-                            const details = islandContainer.notificationDetails();
-                            if (actionKey === "default")
-                                root.activateNotification(details, false);
-                            else {
-                                root.invokeNotificationAction(details.id, actionKey);
-                                root.closePopupEverywhere(details.id);
-                            }
-                        }
+                        onActionTriggered: (actionKey) => root.activateNotification(islandContainer.notificationId, actionKey)
                         onCloseRequested: root.closePopupEverywhere(islandContainer.notificationId)
                         onDismissRequested: {
                             root.dismissNotification(islandContainer.notificationId);

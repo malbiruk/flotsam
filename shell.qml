@@ -788,21 +788,12 @@ Scope {
     }
 
     // Runs an action once an xdg-activation token for `window` (the clicked island) has been
-    // sent to the app, so the compositor lets the app raise its window. Returns whether the
-    // notification has that action; the action itself runs a moment later.
+    // sent to the app, so the compositor lets the app raise its window.
     function invokeNotificationAction(id, actionKey, window) {
-        if (!notificationAction(id, actionKey))
-            return false;
-        if (pendingNotificationActions[id] === undefined) {
+        if (notificationAction(id, actionKey) && pendingNotificationActions[id] === undefined) {
             pendingNotificationActions[id] = actionKey;
             NotificationActivation.requestToken(window || null, id);
         }
-        return true;
-    }
-
-    function notificationIsResident(id) {
-        const notification = trackedNotifications[id];
-        return !!(notification && notification.resident);
     }
 
     function anyIslandShown() {

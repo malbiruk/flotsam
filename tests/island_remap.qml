@@ -71,8 +71,7 @@ ShellRoot {
     // Stand-in for shell.qml's notification daemon.
     QtObject {
         id: controller
-        function invokeNotificationAction(id, actionKey, window) { return true; }
-        function notificationIsResident(id) { return false; }
+        function invokeNotificationAction(id, actionKey, window) {}
         function dismissNotification(id) {
             for (const island of islands.instances)
                 island.removeNotification(id);
